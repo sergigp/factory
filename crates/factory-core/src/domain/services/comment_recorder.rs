@@ -16,6 +16,7 @@ use crate::domain::review_comment::errors::CommentError;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::phase::Phase;
+use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
@@ -27,6 +28,14 @@ use crate::infrastructure::shared::clock::Clock;
 
 /// Whom the replies the factory posts are stored as written by.
 const FACTORY_LOGIN: &str = "factory";
+
+/// What a follow-up outcome does about its follow-up task.
+enum FollowUpPlan {
+    /// Keeps the task an earlier outcome of the comment created.
+    Keep(TaskSlug),
+    /// Creates a task with this free slug and description.
+    Create(TaskSlug, TaskDescription),
+}
 
 pub struct CommentRecorder {
     finder: TaskFinder,
@@ -80,64 +89,122 @@ impl CommentRecorderApi for CommentRecorder {
         slug: &TaskSlug,
         draft: CommentOutcomeDraft,
     ) -> Result<ReviewComment, CommentError> {
-        let task = self.finder.find(slug)?;
-        // Only a revise agent at work answers comments.
-        task.ensure_phase(Phase::Revise, "comment")?;
-        task.ensure_not_waiting()?;
+        let task = self.find_revising_task(slug)?;
         let now = self.clock.now();
-        ensure_noted(&draft.note)?;
-        self.ensure_points_at_something(slug, &draft)?;
-        let comment = self
-            .comments
-            .list(slug)?
-            .into_iter()
-            .find(|comment| comment.id == draft.comment && !comment.from_factory)
-            .ok_or_else(|| CommentError::NotFound(draft.comment.clone()))?;
-        let created_before = comment
-            .outcome
-            .as_ref()
-            .and_then(|outcome| outcome.follow_up.clone());
+        self.ensure_valid_draft(slug, &draft)?;
+        let comment = self.find_comment(slug, &draft.comment)?;
         // Everything that can refuse the outcome is checked before the
         // reply is posted: a posted reply cannot be taken back.
-        let new_follow_up = match (draft.kind, &created_before) {
-            (CommentOutcomeKind::FollowUp, None) => Some(self.follow_up_named(&draft.note)?),
-            _ => None,
-        };
-        let reply = match &draft.reply {
-            Some(text) => Some(self.post_reply(slug, &comment, text, now)?),
-            None => None,
-        };
-        let follow_up = match (draft.kind, created_before, new_follow_up) {
-            (CommentOutcomeKind::FollowUp, Some(created), _) => Some(created),
-            (CommentOutcomeKind::FollowUp, None, Some((child, description))) => {
-                Some(self.create_follow_up(slug, child, description)?)
-            }
-            _ => None,
-        };
-        let outcome = CommentOutcome {
-            kind: draft.kind,
-            note: draft.note.clone(),
-            finding: draft.finding,
-            question: draft.question,
-            follow_up: follow_up.clone(),
-            reply,
-            at: now,
-        };
-        let answered = comment.answered(outcome);
-        self.comments.save(slug, &answered)?;
-        let task = task.comment_answered(
-            &draft.comment,
-            draft.kind,
-            draft.note,
-            follow_up.as_ref(),
-            now,
-        );
-        self.tasks.save(&task)?;
+        let plan = self.plan_follow_up(&draft, &comment)?;
+        let reply = self.post_reply_if_any(slug, &comment, draft.reply.as_deref(), now)?;
+        let follow_up = self.carry_out_follow_up(slug, plan)?;
+        let answered = self.save_outcome(slug, comment, &draft, follow_up.clone(), reply, now)?;
+        self.save_task_answered(task, draft, follow_up.as_ref(), now)?;
         Ok(answered)
     }
 }
 
 impl CommentRecorder {
+    /// The task, which only a revise agent at work answers comments of.
+    fn find_revising_task(&self, slug: &TaskSlug) -> Result<Task, CommentError> {
+        let task = self.finder.find(slug)?;
+        task.ensure_phase(Phase::Revise, "comment")?;
+        task.ensure_not_waiting()?;
+        Ok(task)
+    }
+
+    /// The draft says what was done and points at what its kind needs.
+    fn ensure_valid_draft(
+        &self,
+        slug: &TaskSlug,
+        draft: &CommentOutcomeDraft,
+    ) -> Result<(), CommentError> {
+        ensure_noted(&draft.note)?;
+        self.ensure_points_at_something(slug, draft)
+    }
+
+    /// The comment of the task's pull request, never one the factory posted.
+    fn find_comment(&self, slug: &TaskSlug, id: &CommentId) -> Result<ReviewComment, CommentError> {
+        self.comments
+            .list(slug)?
+            .into_iter()
+            .find(|comment| &comment.id == id && !comment.from_factory)
+            .ok_or_else(|| CommentError::NotFound(id.clone()))
+    }
+
+    /// What a follow-up outcome does about its task: keeps the one an
+    /// earlier outcome created, or names a new one.
+    fn plan_follow_up(
+        &self,
+        draft: &CommentOutcomeDraft,
+        comment: &ReviewComment,
+    ) -> Result<Option<FollowUpPlan>, CommentError> {
+        let created_before = comment
+            .outcome
+            .as_ref()
+            .and_then(|outcome| outcome.follow_up.clone());
+        match (draft.kind, created_before) {
+            (CommentOutcomeKind::FollowUp, Some(created)) => Ok(Some(FollowUpPlan::Keep(created))),
+            (CommentOutcomeKind::FollowUp, None) => {
+                let (slug, description) = self.follow_up_named(&draft.note)?;
+                Ok(Some(FollowUpPlan::Create(slug, description)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The slug of the follow-up task, created now if it is new.
+    fn carry_out_follow_up(
+        &self,
+        parent: &TaskSlug,
+        plan: Option<FollowUpPlan>,
+    ) -> Result<Option<TaskSlug>, CommentError> {
+        match plan {
+            Some(FollowUpPlan::Keep(created)) => Ok(Some(created)),
+            Some(FollowUpPlan::Create(slug, description)) => {
+                Ok(Some(self.create_follow_up(parent, slug, description)?))
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// Stores the outcome on the comment.
+    fn save_outcome(
+        &self,
+        slug: &TaskSlug,
+        comment: ReviewComment,
+        draft: &CommentOutcomeDraft,
+        follow_up: Option<TaskSlug>,
+        reply: Option<CommentId>,
+        now: DateTime<Utc>,
+    ) -> Result<ReviewComment, CommentError> {
+        let outcome = CommentOutcome {
+            kind: draft.kind,
+            note: draft.note.clone(),
+            finding: draft.finding,
+            question: draft.question,
+            follow_up,
+            reply,
+            at: now,
+        };
+        let answered = comment.answered(outcome);
+        self.comments.save(slug, &answered)?;
+        Ok(answered)
+    }
+
+    /// Records on the task that the comment was answered.
+    fn save_task_answered(
+        &self,
+        task: Task,
+        draft: CommentOutcomeDraft,
+        follow_up: Option<&TaskSlug>,
+        now: DateTime<Utc>,
+    ) -> Result<(), CommentError> {
+        let task = task.comment_answered(&draft.comment, draft.kind, draft.note, follow_up, now);
+        self.tasks.save(&task)?;
+        Ok(())
+    }
+
     /// A question outcome names a question of the task, and a finding
     /// outcome a finding of it.
     fn ensure_points_at_something(
@@ -198,6 +265,19 @@ impl CommentRecorder {
             .as_follow_up_of(parent.clone());
         self.tasks.save(&created)?;
         Ok(slug)
+    }
+
+    /// Posts the reply, when the draft has one.
+    fn post_reply_if_any(
+        &self,
+        slug: &TaskSlug,
+        comment: &ReviewComment,
+        reply: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<CommentId>, CommentError> {
+        reply
+            .map(|text| self.post_reply(slug, comment, text, now))
+            .transpose()
     }
 
     /// The slug, or the first of `<slug>-2`, `<slug>-3`… no task has.
