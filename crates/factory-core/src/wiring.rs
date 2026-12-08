@@ -51,7 +51,6 @@ use crate::domain::services::task_status_finder::TaskStatusFinder;
 use crate::domain::services::task_titler::TaskTitler;
 use crate::domain::services::task_usage_recorder::TaskUsageRecorder;
 use crate::domain::services::timeline_finder::TimelineFinder;
-use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::claude_agent_runner::{AgentRunner, ClaudeAgentRunner};
 use crate::infrastructure::repositories::claude_app_agent::{AppAgent, ClaudeAppAgent};
 use crate::infrastructure::repositories::claude_mcp_server_repository::{
@@ -99,7 +98,7 @@ use crate::infrastructure::shared::agent_supervisor::{AgentSupervisor, NoAgentSu
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR, factory_home};
 use crate::infrastructure::shared::repository_root;
-use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLockRepository, TaskLocks};
+use crate::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 
 /// Everything a caller needs to act on one repository's tasks.
 pub struct Services {
@@ -145,7 +144,6 @@ pub struct Services {
     pub route_setter: RouteSetter,
     pub approver: TaskApprover,
     pub usage_recorder: TaskUsageRecorder,
-    locks: Arc<dyn TaskLockRepository>,
 }
 
 impl Services {
@@ -160,22 +158,6 @@ impl Services {
     /// from anywhere: no repository has to be at hand.
     pub fn open_project(wiring: &dyn Wiring, project: &Project) -> anyhow::Result<Self> {
         Self::wire(wiring, project_paths_in(&wiring.home(), project))
-    }
-
-    /// Holds the task's lock while a caller reads, changes and saves it.
-    /// Every command that changes a task takes it first.
-    pub fn lock(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard> {
-        self.locks.acquire(slug)
-    }
-
-    /// Forgets the lock of a task whose record was removed.
-    pub fn forget_lock(&self, slug: &TaskSlug) -> anyhow::Result<()> {
-        self.locks.forget(slug)
-    }
-
-    /// Serialises task creation, where the slug may not exist yet.
-    pub fn lock_creation(&self) -> anyhow::Result<TaskLockGuard> {
-        self.locks.acquire_creation()
     }
 
     fn wire(wiring: &dyn Wiring, paths: FactoryPaths) -> anyhow::Result<Self> {
@@ -222,6 +204,7 @@ impl Services {
             questions.clone(),
             comments.clone(),
         );
+        let locks: Arc<dyn TaskLockRepository> = Arc::new(TaskLocks::new(paths.clone()));
         let decider = || {
             RouteDecider::new(
                 configs.clone(),
@@ -236,6 +219,7 @@ impl Services {
                 configs.clone(),
                 pull_requests.clone(),
                 worktrees.clone(),
+                locks.clone(),
                 clock.clone(),
             )
         };
@@ -266,9 +250,9 @@ impl Services {
             gate_checker.clone(),
             pull_requests.clone(),
             task_log.clone(),
+            locks.clone(),
             clock.clone(),
         );
-        let locks: Arc<dyn TaskLockRepository> = Arc::new(TaskLocks::new(paths.clone()));
         let numberer = || TaskNumberer::new(tasks.clone(), locks.clone());
         let creator = || {
             TaskCreator::new(
@@ -313,6 +297,7 @@ impl Services {
                 findings.clone(),
                 pull_requests.clone(),
                 creator(),
+                locks.clone(),
                 clock.clone(),
             ),
             comment_finder: CommentFinder::new(tasks.clone(), comments.clone()),
@@ -321,14 +306,15 @@ impl Services {
                 configs.clone(),
                 pull_requests.clone(),
                 decider(),
+                locks.clone(),
                 clock.clone(),
             ),
-            approver: TaskApprover::new(tasks.clone(), pull_requests.clone()),
+            approver: TaskApprover::new(tasks.clone(), pull_requests.clone(), locks.clone()),
             initialiser: FactoryInitialiser::new(configs.clone(), paths.root()),
             config_finder: ConfigFinder::new(configs.clone()),
             readiness: readiness.clone(),
             creator: creator(),
-            editor: TaskEditor::new(tasks.clone(), clock.clone()),
+            editor: TaskEditor::new(tasks.clone(), locks.clone(), clock.clone()),
             finder: TaskFinder::new(tasks.clone()),
             lister: lister(),
             status_finder: TaskStatusFinder::new(
@@ -347,13 +333,20 @@ impl Services {
                 configs.clone(),
                 worktrees.clone(),
                 readiness.clone(),
+                locks.clone(),
                 clock.clone(),
             ),
-            reviewer: PlanReviewer::new(tasks.clone(), readiness.clone(), clock.clone()),
+            reviewer: PlanReviewer::new(
+                tasks.clone(),
+                readiness.clone(),
+                locks.clone(),
+                clock.clone(),
+            ),
             reporter: OutcomeReporter::new(
                 tasks.clone(),
                 questions.clone(),
                 findings.clone(),
+                locks.clone(),
                 clock.clone(),
             ),
             advancer: advancer.clone(),
@@ -377,13 +370,18 @@ impl Services {
                 tasks.clone(),
                 questions.clone(),
                 findings.clone(),
+                locks.clone(),
                 clock.clone(),
             ),
-            question_recorder: QuestionRecorder::new(tasks.clone(), questions.clone()),
+            question_recorder: QuestionRecorder::new(
+                tasks.clone(),
+                questions.clone(),
+                locks.clone(),
+            ),
             question_finder: QuestionFinder::new(tasks.clone(), questions),
-            finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone()),
+            finding_recorder: FindingRecorder::new(tasks.clone(), findings.clone(), locks.clone()),
             finding_finder: FindingFinder::new(tasks.clone(), findings.clone()),
-            finding_fixer: FindingFixer::new(tasks.clone(), findings),
+            finding_fixer: FindingFixer::new(tasks.clone(), findings, locks.clone()),
             closer: closer(),
             canceller: TaskCanceller::new(
                 tasks.clone(),
@@ -401,8 +399,8 @@ impl Services {
             timeline: timeline_finder(),
             numberer: numberer(),
             titler: TaskTitler::new(tasks.clone(), app_agent, locks.clone()),
-            attacher: TaskAttacher::new(tasks.clone(), attachments.clone()),
-            detacher: TaskDetacher::new(tasks.clone(), attachments.clone()),
+            attacher: TaskAttacher::new(tasks.clone(), attachments.clone(), locks.clone()),
+            detacher: TaskDetacher::new(tasks.clone(), attachments.clone(), locks.clone()),
             attachment_finder: AttachmentFinder::new(tasks.clone(), attachments),
             plan_finder: PlanFinder::new(TaskFinder::new(tasks.clone()), plans.clone()),
             log_finder: SessionLogFinder::new(TaskFinder::new(tasks.clone()), session_logs.clone()),
@@ -411,8 +409,7 @@ impl Services {
                 supervisor,
                 project_name(&paths),
             ),
-            remover: TaskRemover::new(tasks),
-            locks,
+            remover: TaskRemover::new(tasks, locks),
             paths,
         }
     }

@@ -222,7 +222,7 @@ impl TaskRunner {
             phase,
             exit: None,
             log: None,
-            task: self.advancer.advance(slug)?.task,
+            task: self.advancer.advance_held(slug)?.task,
         })
     }
 
@@ -371,7 +371,7 @@ impl TaskRunner {
         if left(&task, started.phase) {
             Ok(task)
         } else if task.reported.is_some() {
-            Ok(self.advancer.advance(slug)?.task)
+            Ok(self.advancer.advance_held(slug)?.task)
         } else if task.history.len() > started.history.len()
             || matches!(exit, AgentExit::UsageLimited(_))
         {

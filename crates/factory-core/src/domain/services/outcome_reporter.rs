@@ -11,12 +11,14 @@ use crate::infrastructure::repositories::file_finding_repository::FindingReposit
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct OutcomeReporter {
     finder: TaskFinder,
     tasks: Arc<dyn TaskRepository>,
     questions: Arc<dyn QuestionRepository>,
     findings: Arc<dyn FindingRepository>,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -25,6 +27,7 @@ impl OutcomeReporter {
         tasks: Arc<dyn TaskRepository>,
         questions: Arc<dyn QuestionRepository>,
         findings: Arc<dyn FindingRepository>,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -32,6 +35,7 @@ impl OutcomeReporter {
             tasks,
             questions,
             findings,
+            locks,
             clock,
         }
     }
@@ -57,6 +61,7 @@ impl OutcomeReporterApi for OutcomeReporter {
         note: Option<String>,
         risk: Option<RiskReport>,
     ) -> Result<Task, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         let waiting_on = self.waiting_on(slug, outcome)?;
         let reported = task.report(outcome, note, risk, waiting_on, self.clock.now())?;

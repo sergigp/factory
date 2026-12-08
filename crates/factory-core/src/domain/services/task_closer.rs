@@ -10,6 +10,7 @@ use crate::infrastructure::repositories::git_worktree_repository::WorktreeReposi
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct TaskCloser {
     finder: TaskFinder,
@@ -17,6 +18,7 @@ pub struct TaskCloser {
     configs: Arc<dyn ConfigRepository>,
     pull_requests: Arc<dyn PullRequestRepository>,
     worktrees: Arc<dyn WorktreeRepository>,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -26,6 +28,7 @@ impl TaskCloser {
         configs: Arc<dyn ConfigRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
         worktrees: Arc<dyn WorktreeRepository>,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -34,6 +37,7 @@ impl TaskCloser {
             configs,
             pull_requests,
             worktrees,
+            locks,
             clock,
         }
     }
@@ -53,6 +57,7 @@ pub trait TaskCloserApi: Send + Sync {
 
 impl TaskCloserApi for TaskCloser {
     fn close(&self, slug: &TaskSlug) -> Result<Task, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
         let closed = self.finder.find(slug)?.close(self.clock.now())?;
         self.ensure_merged(slug)?;
         self.clean_up(&closed)?;

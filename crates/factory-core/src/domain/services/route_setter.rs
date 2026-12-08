@@ -13,6 +13,7 @@ use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct RouteSetter {
     finder: TaskFinder,
@@ -20,6 +21,7 @@ pub struct RouteSetter {
     configs: Arc<dyn ConfigRepository>,
     pull_requests: Arc<dyn PullRequestRepository>,
     decider: RouteDecider,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -29,6 +31,7 @@ impl RouteSetter {
         configs: Arc<dyn ConfigRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
         decider: RouteDecider,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -37,6 +40,7 @@ impl RouteSetter {
             configs,
             pull_requests,
             decider,
+            locks,
             clock,
         }
     }
@@ -60,6 +64,7 @@ impl RouteSetterApi for RouteSetter {
         kind: RouteKind,
         reason: Option<String>,
     ) -> Result<Task, TaskError> {
+        let _lock = self.locks.acquire(slug)?;
         let task = self.finder.find(slug)?;
         let pull_request = self.pull_requests.find(slug)?;
         let basis = RouteBasis {

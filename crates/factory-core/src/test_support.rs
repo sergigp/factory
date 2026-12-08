@@ -453,6 +453,7 @@ pub fn outcome_reporter(
         tasks.clone(),
         Arc::new(FileQuestionRepository::new(tasks.paths())),
         Arc::new(FileFindingRepository::new(tasks.paths())),
+        Arc::new(TaskLocks::new(tasks.paths())),
         clock,
     )
 }
