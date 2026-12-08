@@ -45,13 +45,7 @@ impl PlanRepository for FilePlanRepository {
         let Some((worktree, folder)) = self.plan_folder(task) else {
             return Ok(vec![]);
         };
-        Ok(text_files::read_within(&worktree, &folder)?
-            .into_iter()
-            .map(|read| PlanFile {
-                path: read.path,
-                content: read.content,
-            })
-            .collect())
+        read_files(&worktree, &folder)
     }
 
     fn find(&self, task: &Task, path: &str) -> anyhow::Result<Option<PlanFile>> {
@@ -87,13 +81,7 @@ impl PlanRepository for FilePlanRepository {
             return Ok(None);
         };
         let folder = archive.join(name);
-        let files: Vec<PlanFile> = text_files::read_within(&worktree, &folder)?
-            .into_iter()
-            .map(|read| PlanFile {
-                path: read.path,
-                content: read.content,
-            })
-            .collect();
+        let files = read_files(&worktree, &folder)?;
         let shown = folder.strip_prefix(&worktree).unwrap_or(&folder);
         Ok((!files.is_empty()).then(|| Plan {
             source: PlanSource::Folder {
@@ -133,6 +121,17 @@ pub(crate) fn is_archive_of(name: &str, slug: &TaskSlug) -> bool {
     name.strip_suffix(slug.as_str())
         .and_then(|prefix| prefix.strip_suffix('-'))
         .is_some_and(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok())
+}
+
+/// The text files under `folder`, never outside `worktree`, by path relative to `folder`.
+fn read_files(worktree: &Path, folder: &Path) -> anyhow::Result<Vec<PlanFile>> {
+    Ok(text_files::read_within(worktree, folder)?
+        .into_iter()
+        .map(|read| PlanFile {
+            path: read.path,
+            content: read.content,
+        })
+        .collect())
 }
 
 #[cfg(test)]
