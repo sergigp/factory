@@ -1,0 +1,57 @@
+{
+  "src/board/opening-outside.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/dialogs/CancelDialog.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/dialogs/NewTaskDialog.test.tsx": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "src/dialogs/SettingsDialog.tsx": {
+    "no-restricted-imports": {
+      "count": 5
+    }
+  },
+  "src/task/OpenWorktree.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/task/PlanDocument.test.tsx": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "src/task/PlanDocument.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/task/PullRequestActions.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/task/PullRequestCard.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/task/RequestDocument.test.tsx": {
+    "no-restricted-properties": {
+      "count": 4
+    }
+  },
+  "src/task/TasksDocument.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  }
+}

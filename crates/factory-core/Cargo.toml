@@ -23,4 +23,8 @@ thiserror = "2"
 toml = "0.8"
 
 [dev-dependencies]
+# The conventions' rules (tests/conventions) parse the workspace's sources.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+syn = { version = "2", features = ["full", "visit"] }
 tempfile.workspace = true

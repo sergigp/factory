@@ -1758,6 +1758,10 @@ esac"#;
     /// script meanwhile fails with "Text file busy". Once it ran, nothing
     /// holds it open any more. The script's body runs once, with no
     /// arguments.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "baseline: waits with a sleep of its own; move it to `eventually`, then drop this"
+    )]
     fn wait_until_runnable(script: &std::path::Path) {
         const TEXT_FILE_BUSY: i32 = 26;
         while let Err(error) = std::process::Command::new(script).output() {

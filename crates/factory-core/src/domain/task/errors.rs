@@ -166,6 +166,7 @@ mod tests {
     use super::*;
     use crate::domain::finding::finding_id::FindingId;
     use crate::domain::question::question_id::QuestionId;
+    use crate::test_support::slug;
 
     #[test]
     fn it_should_give_every_task_error_its_own_code() {
@@ -300,9 +301,5 @@ mod tests {
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
-    }
-
-    fn slug() -> TaskSlug {
-        TaskSlug::new("add-due-dates").unwrap()
     }
 }

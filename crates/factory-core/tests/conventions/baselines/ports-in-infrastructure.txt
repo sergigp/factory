@@ -1,0 +1,4 @@
+# ports-in-infrastructure: ports already declared in the domain when the rule
+# arrived. It only shrinks: move a port to infrastructure/, then remove its
+# line here (the check fails until you do).
+crates/factory-core/src/domain/agent/run_observer.rs RunObserver

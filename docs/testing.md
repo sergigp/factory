@@ -86,6 +86,10 @@ FACTORY_BIN=$PWD/../target/debug/factory npm test
 
 `.github/workflows/ci.yml` runs `scripts/run-tests.sh --ci` (lint, rust, web-ui, web and e2e with the contract suite, with `CI=true`) on every push to `main` and every pull request, on `ubuntu-latest`. A newer push cancels the run it supersedes. It installs Playwright's Chromium, with the system libraries it needs, before the suites. When it fails, the phases' logs and the end-to-end suite's `test-results/` (traces, screenshots, the server's and the agent's logs) are uploaded as the `test-logs` artifact. A separate job, `openspec-archived`, fails while `openspec/changes/` holds a change that is not archived.
 
+## Conventions
+
+Some conventions are rules that fail in seconds: in `cargo test`, clippy and the desktop app's lint. [conventions.md](conventions.md) lists them, says why each holds, and how to take a file out of a rule's baseline.
+
 ## How strong the tests are
 
 Line coverage says what runs, not what is checked. `cargo mutants` changes the code one mutant at a time and fails when no test notices: [mutation-testing.md](mutation-testing.md) has the commands for the domain and the scheduler, and what to do with a mutant no test catches. It is slow and not part of CI: run it on what you changed (`--in-diff`) before changing the rules.

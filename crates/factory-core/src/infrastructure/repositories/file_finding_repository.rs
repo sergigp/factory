@@ -49,6 +49,7 @@ mod tests {
     use crate::domain::finding::finding_status::FindingStatus;
     use crate::domain::finding::severity::Severity;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::slug;
 
     #[test]
     fn it_should_list_the_saved_findings_in_the_order_recorded() {
@@ -132,10 +133,6 @@ mod tests {
         let repository = FileFindingRepository::new(dir.paths());
 
         assert_eq!(repository.list(&slug()).unwrap(), vec![]);
-    }
-
-    fn slug() -> TaskSlug {
-        TaskSlug::new("add-due-dates").unwrap()
     }
 
     fn finding(id: &str) -> Finding {

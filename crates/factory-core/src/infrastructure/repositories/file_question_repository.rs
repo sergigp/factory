@@ -48,6 +48,7 @@ mod tests {
     use crate::domain::question::question_status::QuestionStatus;
     use crate::domain::task::phase::Phase;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::slug;
 
     #[test]
     fn it_should_list_the_saved_questions_in_the_order_asked() {
@@ -122,10 +123,6 @@ mod tests {
         let repository = FileQuestionRepository::new(dir.paths());
 
         assert_eq!(repository.list(&slug()).unwrap(), vec![]);
-    }
-
-    fn slug() -> TaskSlug {
-        TaskSlug::new("add-due-dates").unwrap()
     }
 
     fn question(id: &str) -> Question {

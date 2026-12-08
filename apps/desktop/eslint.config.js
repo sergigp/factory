@@ -59,6 +59,38 @@ export default tseslint.config(
     },
   },
   {
+    // The screens reach the platform (the system's opener, the settings in
+    // localStorage, the system's notifications) the way they reach the
+    // factory and the clock: through what the composition root provides
+    // (a context, like `useClock`), never by calling the shell themselves.
+    // Their types and pure helpers stay importable. A separate rule from the
+    // adapters' one above, so each keeps its own options.
+    // Convention: src/app/clock-context.tsx. Its baseline is
+    // eslint-suppressions.json, which only shrinks (an unused suppression
+    // fails the lint: drop it with `npx eslint --prune-suppressions`).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/api/**", "src/app/open-outside.ts", "src/main.tsx", "src/test-support/**", "src/test-setup.ts", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^|/)app/open-outside$",
+              importNames: ["openOutside", "openInEditor"],
+              message: "Take the shell from a context the composition root provides (as useClock does in src/app/clock-context.tsx), not from the module that calls the system.",
+            },
+            {
+              regex: "(^|/)api/(settings|system-notifications)$",
+              allowImportNames: ["Settings", "SettingsStorage", "Surroundings", "LOCAL_SERVER", "NotificationTarget", "SystemNotification", "SystemNotifications"],
+              message: "Take the shell from a context the composition root provides (as useClock does in src/app/clock-context.tsx), not from the module that reads localStorage, the window or the system.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The port and its adapters depend only on `api/` and `shared/`, never
     // on the app or its screens. A test may still speak the app's language
     // (the demo seed is checked against the board's needs).
@@ -111,6 +143,24 @@ export default tseslint.config(
     ignores: NULL_ALLOWED,
     rules: {
       "no-restricted-syntax": ["error", NULL_TYPE, nullLiteral("")],
+    },
+  },
+  {
+    // A test acts as the user does: `userEvent` clicks, types and presses
+    // keys, with the events a browser fires around them. `fireEvent` stays
+    // for what userEvent cannot do: drag, drop, paste, scroll.
+    // Convention: src/board/QueueSection.test.tsx. Its baseline is
+    // eslint-suppressions.json, which only shrinks.
+    files: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...["click", "dblClick", "change", "input", "keyDown", "keyUp", "keyPress", "mouseOver", "mouseEnter", "mouseLeave", "mouseOut"].map((property) => ({
+          object: "fireEvent",
+          property,
+          message: "Act as the user with `const user = userEvent.setup()` and `await user.click(…)`, `user.type(…)`, `user.keyboard(…)` or `user.hover(…)`. Convention: src/board/QueueSection.test.tsx.",
+        })),
+      ],
     },
   },
   {

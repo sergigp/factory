@@ -1,7 +1,6 @@
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use anyhow::Context;
+use factory_core::infrastructure::shared::json_file;
 
 use super::pauses::Pauses;
 
@@ -29,25 +28,13 @@ impl FilePauseRepository {
 
 impl PauseRepository for FilePauseRepository {
     fn find(&self) -> anyhow::Result<Pauses> {
-        let file = self.file();
-        if !file.exists() {
-            return Ok(Pauses::default());
-        }
-        let text = fs::read_to_string(&file)
-            .with_context(|| format!("could not read {}", file.display()))?;
-        serde_json::from_str(&text).with_context(|| format!("could not read {}", file.display()))
+        Ok(json_file::read(&self.file())?.unwrap_or_default())
     }
 
     /// Written whole to a file beside it and moved over, so a reader never
     /// finds half of it.
     fn save(&self, pauses: &Pauses) -> anyhow::Result<()> {
-        let file = self.file();
-        fs::create_dir_all(&self.home)
-            .with_context(|| format!("could not create {}", self.home.display()))?;
-        let text = serde_json::to_string_pretty(pauses)?;
-        let draft = file.with_extension("json.tmp");
-        write(&draft, &text)?;
-        fs::rename(&draft, &file).with_context(|| format!("could not write {}", file.display()))
+        json_file::write_atomically(&self.file(), pauses, "the pauses")
     }
 }
 
@@ -57,13 +44,10 @@ impl FilePauseRepository {
     }
 }
 
-fn write(file: &Path, text: &str) -> anyhow::Result<()> {
-    fs::write(file, format!("{text}\n"))
-        .with_context(|| format!("could not write {}", file.display()))
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::scheduler::TaskKey;
     use crate::scheduler::queue_order::QueueOrder;
@@ -95,7 +79,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(home.path().join("factory/scheduler.json")).unwrap(),
-            "{\n  \"paused\": true,\n  \"paused_projects\": [\n    \"api\"\n  ]\n}\n"
+            "{\n  \"paused\": true,\n  \"paused_projects\": [\n    \"api\"\n  ]\n}"
         );
     }
 
@@ -119,7 +103,7 @@ mod tests {
         assert_eq!(
             fs::read_to_string(home.path().join("scheduler.json")).unwrap(),
             "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \
-             \"usage_limit_resets_at\": \"2026-12-04T19:30:00Z\"\n}\n"
+             \"usage_limit_resets_at\": \"2026-12-04T19:30:00Z\"\n}"
         );
     }
 
@@ -158,7 +142,7 @@ mod tests {
             fs::read_to_string(home.path().join("scheduler.json")).unwrap(),
             "{\n  \"paused\": false,\n  \"paused_projects\": [],\n  \"queue_order\": [\n    \
              {\n      \"project\": \"todo-cli\",\n      \"task\": \"b-second\"\n    },\n    \
-             {\n      \"project\": \"todo-cli\",\n      \"task\": \"a-first\"\n    }\n  ]\n}\n"
+             {\n      \"project\": \"todo-cli\",\n      \"task\": \"a-first\"\n    }\n  ]\n}"
         );
     }
 
@@ -186,7 +170,7 @@ mod tests {
         assert_eq!(
             error.to_string(),
             format!(
-                "could not read {}",
+                "could not parse {}",
                 home.path().join("scheduler.json").display()
             )
         );
