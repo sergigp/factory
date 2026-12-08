@@ -10,7 +10,7 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
 use super::blocking::run_blocking;
-use super::dto::RequestQuery;
+use super::dto::TaskQuery;
 use super::error::HttpError;
 use super::extract::{Params, Segments};
 use super::{selector, task_named};
@@ -38,10 +38,10 @@ pub async fn stream_of_task(
     State(factory): State<Factory>,
     State(events): State<EventBus>,
     Segments((project, task)): Segments<(String, String)>,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
 ) -> Result<EventStream, HttpError> {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     let listening = events.subscribe();
     let project = followed_project(factory, project, task.clone()).await?;
     let about = move |event: &Event| {
