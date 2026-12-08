@@ -38,9 +38,9 @@ use factory_core::domain::task::errors::TaskError;
 use factory_core::domain::task::phase::Phase;
 use factory_core::domain::task::task_slug::TaskSlug;
 use factory_core::domain::task::waiting_for::WaitingFor;
+use factory_core::infrastructure::repositories::claude_session_log_repository::find_claude_usage;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::Clock;
-use factory_core::infrastructure::shared::text_files;
 use factory_core::views::claude_usage_view::ClaudeUsageView;
 use factory_core::views::config_view::ConfigView;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
@@ -68,9 +68,6 @@ const STARTING_GRACE: Duration = Duration::from_secs(5);
 
 /// How long a cancel waits, at most, for the session it stopped to end.
 const HALT_GRACE: Duration = Duration::from_secs(10);
-
-/// How much of the end of a session log is read for Claude's usage.
-const CLAUDE_USAGE_TAIL_BYTES: u64 = 256 * 1024;
 
 /// A task of a project, by their names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -638,8 +635,7 @@ impl Scheduler {
     /// Reads the end of each log and keeps the last usage one says.
     fn note_claude_usage(&self, logs: &[PathBuf]) {
         let said = (logs.iter())
-            .filter_map(|log| text_files::tail(log, CLAUDE_USAGE_TAIL_BYTES).ok())
-            .filter_map(|tail| ClaudeUsage::from_log_tail(&tail))
+            .filter_map(|log| find_claude_usage(log).ok().flatten())
             .next_back();
         let Some(said) = said else {
             return;

@@ -102,7 +102,7 @@ use crate::infrastructure::repositories::toml_config_repository::{
 use crate::infrastructure::shared::clock::FixedClock;
 use crate::infrastructure::shared::clock::MovingClock;
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
-use crate::infrastructure::shared::task_lock::TaskLocks;
+use crate::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use crate::test_support::{
     SLUG, after, attachment_repository, clock, config_repository, detailed, ended, finding,
     finding_repository, idle, initialise_project, now, outcome_reporter, playbook,

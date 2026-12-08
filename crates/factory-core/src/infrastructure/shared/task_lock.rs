@@ -15,6 +15,22 @@ const CREATION_LOCK: &str = "_creation";
 /// be held by a run of another process.
 const PATIENCE: Duration = Duration::from_millis(100);
 
+/// The tasks' locks: one held to change a task's record, one held for as
+/// long as an agent runs the task.
+pub trait TaskLockRepository: Send + Sync {
+    fn acquire(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard>;
+    /// Takes the task's run lock, or `None` if an agent is running the task
+    /// already.
+    fn try_acquire_run(&self, slug: &TaskSlug) -> anyhow::Result<Option<TaskLockGuard>>;
+    /// Whether an agent is running the task right now.
+    fn is_running(&self, slug: &TaskSlug) -> anyhow::Result<bool>;
+    /// Forgets the locks of a task whose record was removed. The caller may
+    /// still hold one: the lock lives until it is dropped.
+    fn forget(&self, slug: &TaskSlug) -> anyhow::Result<()>;
+    /// Serialises task creation, where the slug may not exist yet.
+    fn acquire_creation(&self) -> anyhow::Result<TaskLockGuard>;
+}
+
 /// One lock per task, so the binary and a UI can write at the same time
 /// without one overwriting the other's read-modify-write. A second lock per
 /// task says an agent is running it: it is held for as long as the agent
@@ -44,15 +60,17 @@ impl TaskLocks {
     pub fn new(paths: FactoryPaths) -> Self {
         Self { paths }
     }
+}
 
-    pub fn acquire(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard> {
+impl TaskLockRepository for TaskLocks {
+    fn acquire(&self, slug: &TaskSlug) -> anyhow::Result<TaskLockGuard> {
         self.lock(slug.as_str())
     }
 
     /// Takes the task's run lock, or `None` if an agent is running the task
     /// already. The system frees it when the process holding it ends, however
     /// it ends, so it never has to be cleaned up.
-    pub fn try_acquire_run(&self, slug: &TaskSlug) -> anyhow::Result<Option<TaskLockGuard>> {
+    fn try_acquire_run(&self, slug: &TaskSlug) -> anyhow::Result<Option<TaskLockGuard>> {
         let path = self.lock_file(&run_lock(slug));
         let mut runs = runs_here();
         if runs.contains(&path) {
@@ -76,7 +94,7 @@ impl TaskLocks {
     /// exclusively, so two that ask at once never take each other for a
     /// run, and in this process asking and starting a run take turns, so
     /// neither is what refuses the other.
-    pub fn is_running(&self, slug: &TaskSlug) -> anyhow::Result<bool> {
+    fn is_running(&self, slug: &TaskSlug) -> anyhow::Result<bool> {
         let path = self.lock_file(&run_lock(slug));
         if !path.exists() {
             return Ok(false);
@@ -93,7 +111,7 @@ impl TaskLocks {
 
     /// Forgets the locks of a task whose record was removed. The caller may
     /// still hold one: the file goes, the lock lives until it is dropped.
-    pub fn forget(&self, slug: &TaskSlug) -> anyhow::Result<()> {
+    fn forget(&self, slug: &TaskSlug) -> anyhow::Result<()> {
         [slug.to_string(), run_lock(slug)]
             .iter()
             .map(|name| self.lock_file(name))
@@ -105,10 +123,12 @@ impl TaskLocks {
     }
 
     /// Serialises task creation, where the slug may not exist yet.
-    pub fn acquire_creation(&self) -> anyhow::Result<TaskLockGuard> {
+    fn acquire_creation(&self) -> anyhow::Result<TaskLockGuard> {
         self.lock(CREATION_LOCK)
     }
+}
 
+impl TaskLocks {
     fn lock_file(&self, name: &str) -> std::path::PathBuf {
         self.paths.tasks_dir().join(format!("{name}.lock"))
     }

@@ -25,7 +25,7 @@ use crate::infrastructure::repositories::git_worktree_repository::WorktreeReposi
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
-use crate::infrastructure::shared::task_lock::TaskLocks;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 pub struct PullRequestWatcher {
     finder: TaskFinder,
@@ -36,7 +36,7 @@ pub struct PullRequestWatcher {
     comments: Arc<dyn CommentRepository>,
     decider: RouteDecider,
     closer: TaskCloser,
-    locks: TaskLocks,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -50,7 +50,7 @@ impl PullRequestWatcher {
         comments: Arc<dyn CommentRepository>,
         decider: RouteDecider,
         closer: TaskCloser,
-        locks: TaskLocks,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -370,6 +370,7 @@ mod tests {
     use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
     use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::infrastructure::shared::task_lock::TaskLocks;
     use crate::test_support::{
         REVIEW_HEAD, after, clock, config_repository, finding, finding_repository, now,
         reported_risk, slug, some_config, some_review, task_in, task_repository,
@@ -2383,7 +2384,7 @@ mod tests {
                 checks,
             ),
             TaskCloser::new(tasks.clone(), configs, pull_requests, worktrees, clock()),
-            TaskLocks::new(dir.paths()),
+            Arc::new(TaskLocks::new(dir.paths())),
             clock(),
         );
         watcher.watch(&slug()).map_err(ApiError::from)

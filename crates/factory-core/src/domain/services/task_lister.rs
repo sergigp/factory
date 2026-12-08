@@ -14,7 +14,7 @@ use crate::infrastructure::repositories::file_plan_repository::PlanRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::shared::clock::Clock;
-use crate::infrastructure::shared::task_lock::TaskLocks;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 /// The plan file whose checklist is a build's progress.
 const TASK_LIST: &str = "tasks.md";
@@ -31,7 +31,7 @@ pub struct TaskLister {
     findings: Arc<dyn FindingRepository>,
     plans: Arc<dyn PlanRepository>,
     attachments: Arc<dyn AttachmentRepository>,
-    locks: TaskLocks,
+    locks: Arc<dyn TaskLockRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -42,7 +42,7 @@ impl TaskLister {
         findings: Arc<dyn FindingRepository>,
         plans: Arc<dyn PlanRepository>,
         attachments: Arc<dyn AttachmentRepository>,
-        locks: TaskLocks,
+        locks: Arc<dyn TaskLockRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {

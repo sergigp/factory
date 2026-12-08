@@ -59,7 +59,7 @@ mod tests {
         FileTaskRepository, TaskRepository,
     };
     use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
-    use factory_core::infrastructure::shared::task_lock::TaskLocks;
+    use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
     use factory_core::views::task_view::TaskView;
 
     #[test]

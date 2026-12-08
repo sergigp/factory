@@ -40,7 +40,7 @@ use factory_core::infrastructure::repositories::git_worktree_repository::InMemor
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-use factory_core::infrastructure::shared::task_lock::TaskLocks;
+use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use factory_core::test_support::{
     SLUG, after, attachment_repository, clock, config_repository, ended, idle, initialise_project,
     now, ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,

@@ -5,21 +5,27 @@ use crate::domain::task::errors::TaskError;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::session_start::SessionStart;
-use crate::domain::task_log::session_usage::{SessionUsage, USAGE_TAIL_BYTES};
 use crate::domain::task_log::timeline::Timeline;
+use crate::infrastructure::repositories::claude_session_log_repository::SessionLogRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
-use crate::infrastructure::shared::factory_paths::FactoryPaths;
-use crate::infrastructure::shared::text_files;
 
 pub struct TimelineFinder {
     finder: TaskFinder,
     log: Arc<dyn TaskLogRepository>,
-    paths: FactoryPaths,
+    session_logs: Arc<dyn SessionLogRepository>,
 }
 
 impl TimelineFinder {
-    pub fn new(finder: TaskFinder, log: Arc<dyn TaskLogRepository>, paths: FactoryPaths) -> Self {
-        Self { finder, log, paths }
+    pub fn new(
+        finder: TaskFinder,
+        log: Arc<dyn TaskLogRepository>,
+        session_logs: Arc<dyn SessionLogRepository>,
+    ) -> Self {
+        Self {
+            finder,
+            log,
+            session_logs,
+        }
     }
 }
 
@@ -45,31 +51,21 @@ impl TimelineFinderApi for TimelineFinder {
         Ok(Timeline::merge(
             task.history.clone(),
             self.log.list(&task.slug)?,
-            self.session_starts(&task.slug)?,
+            self.session_logs.list(&task.slug)?,
         ))
     }
 }
 
 impl TimelineFinder {
-    /// The sessions of the task, by the names of their logs only.
-    fn session_starts(&self, slug: &TaskSlug) -> Result<Vec<SessionStart>, TaskError> {
-        let dir = self.paths.agent_logs_dir(slug);
-        Ok(text_files::list(&dir)?
-            .into_iter()
-            .filter_map(|(name, _)| SessionStart::from_log_name(&name))
-            .collect())
-    }
-
     /// The sessions whose logs are in the task's agent logs, by when they
-    /// started, with what each used; a file named like no session's log is
-    /// not one.
+    /// started, with what each used.
     fn sessions(&self, slug: &TaskSlug) -> Result<Vec<SessionStart>, TaskError> {
-        let dir = self.paths.agent_logs_dir(slug);
-        self.session_starts(slug)?
+        self.session_logs
+            .list(slug)?
             .into_iter()
             .map(|start| {
-                let tail = text_files::tail(&dir.join(&start.log), USAGE_TAIL_BYTES)?;
-                Ok(start.with_usage(SessionUsage::from_log_tail(&tail)))
+                let usage = self.session_logs.find_usage(slug, &start.log)?;
+                Ok(start.with_usage(usage))
             })
             .collect()
     }

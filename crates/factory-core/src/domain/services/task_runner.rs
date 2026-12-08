@@ -23,19 +23,19 @@ use crate::domain::task::stall_exit::StallExit;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task_log::session_start::LOG_TIMESTAMP;
-use crate::domain::task_log::session_usage::{SessionUsage, USAGE_TAIL_BYTES};
+use crate::domain::task_log::session_usage::SessionUsage;
 use crate::domain::task_log::task_log_entry::TaskLogEntry;
 use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
+use crate::infrastructure::repositories::claude_session_log_repository::SessionLogRepository;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
 use crate::infrastructure::shared::clock::Clock;
-use crate::infrastructure::shared::factory_paths::FactoryPaths;
-use crate::infrastructure::shared::task_lock::TaskLocks;
-use crate::infrastructure::shared::text_files;
+use crate::infrastructure::shared::factory_paths::FactoryLayout;
+use crate::infrastructure::shared::task_lock::TaskLockRepository;
 
 const SECONDS_PER_MINUTE: u64 = 60;
 
@@ -49,8 +49,9 @@ pub struct TaskRunner {
     mcp_servers: Arc<dyn McpServerRepository>,
     task_log: Arc<dyn TaskLogRepository>,
     readiness: ReadinessChecker,
-    locks: TaskLocks,
-    paths: FactoryPaths,
+    locks: Arc<dyn TaskLockRepository>,
+    layout: Arc<dyn FactoryLayout>,
+    session_logs: Arc<dyn SessionLogRepository>,
     clock: Arc<dyn Clock>,
     watcher: PullRequestWatcher,
 }
@@ -65,8 +66,9 @@ impl TaskRunner {
         mcp_servers: Arc<dyn McpServerRepository>,
         task_log: Arc<dyn TaskLogRepository>,
         readiness: ReadinessChecker,
-        locks: TaskLocks,
-        paths: FactoryPaths,
+        locks: Arc<dyn TaskLockRepository>,
+        layout: Arc<dyn FactoryLayout>,
+        session_logs: Arc<dyn SessionLogRepository>,
         clock: Arc<dyn Clock>,
         comments: Arc<dyn CommentRepository>,
         watcher: PullRequestWatcher,
@@ -83,7 +85,8 @@ impl TaskRunner {
             task_log,
             readiness,
             locks,
-            paths,
+            layout,
+            session_logs,
             clock,
         }
     }
@@ -254,7 +257,7 @@ impl TaskRunner {
             slug: task.slug.clone(),
             phase: task.phase,
             worktree: PathBuf::from(worktree),
-            task_dir: self.paths.task_dir(&task.slug),
+            task_dir: self.layout.task_dir(&task.slug),
             prompt: self.instructions.find(&task.slug)?,
             timeout: minutes(settings.timeout_minutes),
             log: self.log_for(task),
@@ -293,8 +296,8 @@ impl TaskRunner {
 
     fn log_for(&self, task: &Task) -> PathBuf {
         let at = self.clock.now().format(LOG_TIMESTAMP);
-        self.paths
-            .session_log(&task.slug, &format!("{at}-{}", task.phase))
+        self.session_logs
+            .locate(&task.slug, &format!("{at}-{}", task.phase))
     }
 
     /// Records that an agent starts, unless the observer says not to go
@@ -350,8 +353,9 @@ impl TaskRunner {
         let task = self.finder.find(&started.slug)?;
         // An agent that left no log, or one that cannot be read, cost
         // nothing; its time still counts and the run goes on to settle.
-        let tail = text_files::tail(log, USAGE_TAIL_BYTES).unwrap_or_default();
-        let cost_micros = SessionUsage::from_log_tail(&tail).map_or(0, |usage| usage.cost_micros);
+        let cost_micros = self
+            .session_usage(&started.slug, log)
+            .map_or(0, |usage| usage.cost_micros);
         let task = task.with_session_usage(started.phase, cost_micros, seconds);
         Ok(self.tasks.save(&task)?)
     }
@@ -375,6 +379,13 @@ impl TaskRunner {
         } else {
             self.stall(task, exit, log)
         }
+    }
+
+    /// What the session whose log is `log` used; none if it says nothing
+    /// or cannot be read.
+    fn session_usage(&self, slug: &TaskSlug, log: &Path) -> Option<SessionUsage> {
+        let name = log.file_name()?.to_string_lossy();
+        self.session_logs.find_usage(slug, &name).ok().flatten()
     }
 
     fn stall(&self, task: Task, exit: AgentExit, log: &Path) -> Result<Task, TaskError> {
@@ -465,6 +476,7 @@ mod tests {
         AgentScript, InMemoryAgentRunner,
     };
     use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
+    use crate::infrastructure::repositories::claude_session_log_repository::ClaudeSessionLogRepository;
     use crate::infrastructure::repositories::file_comment_repository::FileCommentRepository;
     use crate::infrastructure::repositories::file_task_repository::{
         FileTaskRepository, TaskRepository,
@@ -478,7 +490,7 @@ mod tests {
     use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
     use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
     use crate::infrastructure::shared::factory_paths::TestFactoryDir;
-    use crate::infrastructure::shared::task_lock::TaskLocks;
+    use crate::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
     use crate::test_support::{
         REVIEW_HEAD, after, clock, config_repository, detailed, finding_repository,
         outcome_reporter, playbook, playbook_repository, playbooks_for_every_phase,
@@ -1880,7 +1892,7 @@ mod tests {
                 worktrees,
                 clock(),
             ),
-            TaskLocks::new(dir.paths()),
+            Arc::new(TaskLocks::new(dir.paths())),
             clock(),
         );
         TaskRunner::new(
@@ -1891,8 +1903,9 @@ mod tests {
             mcp_servers,
             task_log_repository(dir),
             readiness,
-            TaskLocks::new(dir.paths()),
-            dir.paths(),
+            Arc::new(TaskLocks::new(dir.paths())),
+            Arc::new(dir.paths()),
+            Arc::new(ClaudeSessionLogRepository::new(dir.paths())),
             clock(),
             comments,
             watcher,

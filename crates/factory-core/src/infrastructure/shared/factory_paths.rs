@@ -6,6 +6,12 @@ use crate::domain::task::task_slug::TaskSlug;
 /// home. No project may take its name.
 pub const PLAYBOOKS_DIR: &str = "playbooks";
 
+/// How the factory lays out a project's files on disk.
+pub trait FactoryLayout: Send + Sync {
+    /// The task's files, outside its worktree.
+    fn task_dir(&self, slug: &TaskSlug) -> PathBuf;
+}
+
 /// Where the factory keeps a project's files: everything lives in the
 /// project's home, `~/.factory/<project>/`, so nothing is added to the
 /// repository.
@@ -139,6 +145,12 @@ impl FactoryPaths {
 
     pub fn worktree(&self, slug: &TaskSlug) -> PathBuf {
         self.worktrees_dir.join(slug.as_str())
+    }
+}
+
+impl FactoryLayout for FactoryPaths {
+    fn task_dir(&self, slug: &TaskSlug) -> PathBuf {
+        FactoryPaths::task_dir(self, slug)
     }
 }
 

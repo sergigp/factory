@@ -395,7 +395,7 @@ pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
             TomlConfigRepository::new(dir.paths()),
         ))),
         Arc::new(FileAttachmentRepository::new(dir.paths())),
-        TaskLocks::new(dir.paths()),
+        Arc::new(TaskLocks::new(dir.paths())),
         clock(),
     )
 }

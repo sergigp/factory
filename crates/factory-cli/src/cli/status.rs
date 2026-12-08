@@ -23,7 +23,7 @@ mod tests {
     use factory_core::domain::task::task::Task;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-    use factory_core::infrastructure::shared::task_lock::TaskLocks;
+    use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
     use factory_core::views::phase_clock_view::PhaseClockView;
 
     #[test]

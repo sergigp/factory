@@ -48,7 +48,7 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::clock::{FixedClock, MovingClock};
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
-use factory_core::infrastructure::shared::task_lock::TaskLocks;
+use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use factory_core::test_support::{
     REVIEW_HEAD, SLUG, clock, initialise_project, now, slug, some_review, task_in, with_playbooks,
     without_playbooks,

@@ -52,6 +52,9 @@ use crate::infrastructure::repositories::claude_app_agent::{AppAgent, ClaudeAppA
 use crate::infrastructure::repositories::claude_mcp_server_repository::{
     ClaudeMcpServerRepository, McpServerRepository,
 };
+use crate::infrastructure::repositories::claude_session_log_repository::{
+    ClaudeSessionLogRepository, SessionLogRepository,
+};
 use crate::infrastructure::repositories::file_attachment_repository::{
     AttachmentRepository, FileAttachmentRepository,
 };
@@ -88,7 +91,7 @@ use crate::infrastructure::shared::agent_host::AgentHost;
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR, factory_home};
 use crate::infrastructure::shared::repository_root;
-use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLocks};
+use crate::infrastructure::shared::task_lock::{TaskLockGuard, TaskLockRepository, TaskLocks};
 
 /// Everything a caller needs to act on one repository's tasks.
 pub struct Services {
@@ -132,7 +135,7 @@ pub struct Services {
     pub route_setter: RouteSetter,
     pub approver: TaskApprover,
     pub usage_recorder: TaskUsageRecorder,
-    locks: TaskLocks,
+    locks: Arc<dyn TaskLockRepository>,
 }
 
 impl Services {
@@ -195,6 +198,8 @@ impl Services {
             Arc::new(FileAttachmentRepository::new(paths.clone()));
         let comments: Arc<dyn CommentRepository> =
             Arc::new(FileCommentRepository::new(paths.clone()));
+        let session_logs: Arc<dyn SessionLogRepository> =
+            Arc::new(ClaudeSessionLogRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
@@ -226,7 +231,7 @@ impl Services {
             TimelineFinder::new(
                 TaskFinder::new(tasks.clone()),
                 task_log.clone(),
-                paths.clone(),
+                session_logs.clone(),
             )
         };
 
@@ -251,7 +256,7 @@ impl Services {
             task_log.clone(),
             clock.clone(),
         );
-        let locks = TaskLocks::new(paths.clone());
+        let locks: Arc<dyn TaskLockRepository> = Arc::new(TaskLocks::new(paths.clone()));
         let watcher = || {
             PullRequestWatcher::new(
                 tasks.clone(),
@@ -328,7 +333,8 @@ impl Services {
                 task_log.clone(),
                 readiness.clone(),
                 locks.clone(),
-                paths.clone(),
+                Arc::new(paths.clone()),
+                session_logs.clone(),
                 clock.clone(),
                 comments.clone(),
                 watcher(),
@@ -554,7 +560,7 @@ pub fn task_lister(paths: FactoryPaths, clock: Arc<dyn Clock>) -> TaskLister {
             TomlConfigRepository::new(paths.clone()),
         ))),
         Arc::new(FileAttachmentRepository::new(paths.clone())),
-        TaskLocks::new(paths),
+        Arc::new(TaskLocks::new(paths)),
         clock,
     )
 }
