@@ -298,6 +298,7 @@ impl Services {
                 questions.clone(),
                 findings.clone(),
                 Arc::new(FilePlanRepository::new(configs.clone())),
+                attachments.clone(),
                 locks.clone(),
                 clock.clone(),
             ),
@@ -552,6 +553,7 @@ pub fn task_lister(paths: FactoryPaths, clock: Arc<dyn Clock>) -> TaskLister {
         Arc::new(FilePlanRepository::new(Arc::new(
             TomlConfigRepository::new(paths.clone()),
         ))),
+        Arc::new(FileAttachmentRepository::new(paths.clone())),
         TaskLocks::new(paths),
         clock,
     )

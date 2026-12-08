@@ -1036,8 +1036,54 @@ textarea.input {
 
 .row .row-outcome {
   flex: none;
-  width: 96px;
   font-size: var(--font-size-s);
+  white-space: nowrap;
+}
+
+/* Done today: one grid, so every row's columns line up while each column is
+   only as wide as its widest cell. The title sits right after the phase label,
+   and the cost, how it ended and the pull request are on the right. */
+.card.rows.done-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto auto auto;
+}
+
+.card.rows.done-rows > .row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: var(--space-3);
+}
+
+.done-rows .phase-column,
+.done-rows .row-cost,
+.done-rows .row-pr {
+  width: auto;
+}
+
+.done-rows .row-outcome,
+.done-rows .row-pr {
+  justify-self: end;
+}
+
+/* A task's title followed by a thumbnail of each of its images. */
+.title-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.title-images {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.title-images .thumbnail {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-row);
 }
 
 /* The Activity column */

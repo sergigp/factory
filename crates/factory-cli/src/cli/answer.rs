@@ -210,7 +210,13 @@ mod tests {
             vec![bug],
         );
 
-        assert_eq!(response, Ok(TaskView::from(resumed.clone())));
+        assert_eq!(
+            response,
+            Ok(TaskView {
+                attachment_names: vec!["01-bug.png".to_string()],
+                ..TaskView::from(resumed.clone())
+            })
+        );
         assert_eq!(tasks.list().unwrap(), vec![resumed]);
         assert_eq!(
             attachments_of(&dir),

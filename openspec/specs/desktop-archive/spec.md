@@ -17,11 +17,11 @@ The Archive screen SHALL show, for the project on screen, a top bar with a "‹ 
 - **THEN** the Archive of `web` is shown
 
 ### Requirement: Archive rows
-The archived tasks SHALL be a table with the columns Task, Outcome, PR, Took, Cost and Closed. Each task SHALL be one row: its number and title as the board shows titles, as a button that opens the task screen; its outcome ("✓ Merged", "✕ Cancelled" or "✕ PR closed"); its pull request as a "PR #<n> ↗" link (see `desktop-board-sections`) when it has one, "—" otherwise; its agent time ("<1 m" under a minute, "40 m", "3 h 10 m", "4 h 05 m"; "—" for none); its cost ("$31.20"); and the local day it was closed: "Thu 4 Dec" in This week and Last week, "18 Nov" before, with the year when not this year.
+The archived tasks SHALL be a table with the columns Task, Outcome, PR, Took, Cost and Closed. Each task SHALL be one row: its number and title as the board shows titles, as a button that opens the task screen; its outcome ("✓ Merged", "✕ Cancelled" or "✕ PR closed"); its pull request as the board's "PR ↗" button (see `desktop-board-sections`, "Pull request links") when it has one, "—" otherwise; its agent time ("<1 m" under a minute, "40 m", "3 h 10 m", "4 h 05 m"; "—" for none); its cost ("$31.20"); and the local day it was closed: "Thu 4 Dec" in This week and Last week, "18 Nov" before, with the year when not this year.
 
 #### Scenario: Merged row
 - **WHEN** task #12 "Pin todos" merged with pull request 41 on Thursday 3 Dec this week, after 11400 agent seconds costing $31.20
-- **THEN** its row shows "#12 Pin todos", "✓ Merged", "PR #41 ↗", "3 h 10 m", "$31.20" and "Thu 3 Dec"
+- **THEN** its row shows "#12 Pin todos", "✓ Merged", "PR ↗", "3 h 10 m", "$31.20" and "Thu 3 Dec"
 
 #### Scenario: Cancelled row with no agent
 - **WHEN** a task cancelled from the backlog on 18 Nov this year is listed

@@ -78,7 +78,13 @@ mod tests {
             vec![mockup],
         );
 
-        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(
+            response,
+            Ok(TaskView {
+                attachment_names: vec!["01-mockup.webp".to_string()],
+                ..TaskView::from(expected.clone())
+            })
+        );
         assert_eq!(tasks.list().unwrap(), vec![expected]);
         assert_eq!(
             attachments_of(&dir),

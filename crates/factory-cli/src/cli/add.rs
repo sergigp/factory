@@ -61,6 +61,7 @@ mod tests {
                 branch: None,
                 task_dir: None,
                 attachments: None,
+                attachment_names: vec![],
                 playbook: None,
                 playbook_problem: None,
                 plan: None,

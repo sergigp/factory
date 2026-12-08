@@ -4,7 +4,7 @@ import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
 import { useArchive } from "../app/useArchive";
 import { useScheduler } from "../app/useBoard";
-import { PullRequestLink } from "../board/PullRequestLink";
+import { PullRequestButton } from "../board/PullRequestButton";
 import { TopBarLinks } from "../board/TopBarLinks";
 import { dollars } from "../task/usage";
 import { FilterChips } from "../ui/FilterChips";
@@ -60,7 +60,7 @@ export function ArchiveScreen({ projects, onProject }: { projects: ProjectBoard[
         {archivedHeading(task)}
       </button>,
       <OutcomeBadge outcome={task.outcome} />,
-      task.pull_request_url === null ? "—" : <PullRequestLink url={task.pull_request_url} />,
+      task.pull_request_url === null ? "—" : <PullRequestButton url={task.pull_request_url} size="row" />,
       tookText(task.agent_seconds),
       dollars(task.cost_usd),
       closedDate(task.closed_at, now),
