@@ -1,6 +1,6 @@
-import { factory } from "../api/current-factory";
-import type { Readiness, Task } from "../api/factory";
+import type { Factory, Readiness, Task } from "../api/factory";
 import { useApp, type AppActions } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { approvePlan, sendAnswer } from "../app/moves";
 import { useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
@@ -79,11 +79,12 @@ function NeedsYouCardView({ task, readiness, now }: { task: Task; readiness: Rea
 
 function PrimaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
   const app = useApp();
+  const factory = useFactory();
   if (action.move === "approve") {
     return <ApproveButton task={task} label={action.label} primary />;
   }
   return (
-    <button type="button" className="button primary" onClick={() => makeMove(app, task, action.move)}>
+    <button type="button" className="button primary" onClick={() => makeMove(app, factory, task, action.move)}>
       {action.label}
     </button>
   );
@@ -91,13 +92,14 @@ function PrimaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
 
 function SecondaryMove({ task, action }: { task: Task; action: NeedsYouAction }) {
   const app = useApp();
+  const factory = useFactory();
   if (action.move === "open-pull-request") {
     return <PullRequestButton url={task.pull_request_url} size="card" />;
   }
-  return <TextLink onClick={() => makeMove(app, task, action.move)}>{action.label}</TextLink>;
+  return <TextLink onClick={() => makeMove(app, factory, task, action.move)}>{action.label}</TextLink>;
 }
 
-function makeMove(app: AppActions, task: Task, move: NeedsYouMove): void {
+function makeMove(app: AppActions, factory: Factory, task: Task, move: NeedsYouMove): void {
   const open = () => app.go({ name: "task", slug: task.slug });
   switch (move) {
     case "answer":
@@ -107,13 +109,13 @@ function makeMove(app: AppActions, task: Task, move: NeedsYouMove): void {
     case "see-what-failed":
       return open();
     case "build":
-      void app.act(() => approvePlan(app.project, task.slug));
+      void app.act(() => approvePlan(factory, app.project, task.slug));
       return;
     case "approve":
     case "open-pull-request":
       return;
     case "retry":
-      void app.act(() => sendAnswer(app.project, task.slug, { questions: {}, findings: {}, comment: "" }));
+      void app.act(() => sendAnswer(factory, app.project, task.slug, { questions: {}, findings: {}, comment: "" }));
       return;
     case "start-agent":
       void app.act(() => factory.run(app.project, task.slug));

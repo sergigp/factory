@@ -1,6 +1,5 @@
-import { fakeFactory } from "../api/current-factory";
 import type { ProjectBoard, Readiness, Task } from "../api/factory";
-import type { FakeFactory } from "../api/fake-factory";
+import { createFakeFactory, type FakeFactory } from "../api/fake-factory";
 
 /** The readiness of a project that misses nothing. */
 export const READY: Readiness = { ready: true, missing: [] };
@@ -13,12 +12,17 @@ export const WITHOUT_PLAYBOOKS: Readiness = {
   ),
 };
 
+/** The fake of the test running: a new one for each test, on its sample board. */
+let current: FakeFactory = createFakeFactory();
+
 /** The fake the app runs on in the tests. */
 export function theFake(): FakeFactory {
-  if (!fakeFactory) {
-    throw new Error("the tests run on the fake factory: VITE_FACTORY=fake");
-  }
-  return fakeFactory;
+  return current;
+}
+
+/** Starts the next test on a new fake, with nothing refused. */
+export function startNewFake(): void {
+  current = createFakeFactory();
 }
 
 /** A project of the fake's board as it is now. */

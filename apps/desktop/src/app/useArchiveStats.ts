@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { factory } from "../api/current-factory";
+import { useFactory } from "./factory-context";
 import type { ArchiveStats } from "../api/factory";
 import { messageOf } from "./error-message";
 import { type Loaded } from "./useBoard";
 
 /** Reads the project's archive stats once per project. */
 export function useArchiveStats(project: string): Loaded<ArchiveStats> {
+  const factory = useFactory();
   const [read, setRead] = useState<{ project: string; loaded: Loaded<ArchiveStats> }>({ project, loaded: { status: "loading" } });
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function useArchiveStats(project: string): Loaded<ArchiveStats> {
     return () => {
       current = false;
     };
-  }, [project]);
+  }, [factory, project]);
 
   return read.project === project ? read.loaded : { status: "loading" };
 }

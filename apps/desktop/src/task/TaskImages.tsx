@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { factory } from "../api/current-factory";
 import type { Attachment } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { useObjectUrl } from "../app/useObjectUrl";
 import { messageOf } from "../app/error-message";
 import { Dialog } from "../dialogs/Dialog";
@@ -30,6 +30,7 @@ export function TaskImages({ slug, attachments, onRemove }: { slug: string; atta
 /** One image of the task, read from the factory: a thumbnail that opens it. */
 export function TaskImage({ slug, name }: { slug: string; name: string }) {
   const { project, notify } = useApp();
+  const factory = useFactory();
   const [blob, setBlob] = useState<Blob>();
   const [open, setOpen] = useState(false);
   const url = useObjectUrl(blob);
@@ -43,7 +44,7 @@ export function TaskImage({ slug, name }: { slug: string; name: string }) {
     return () => {
       live = false;
     };
-  }, [project, notify, slug, name]);
+  }, [factory, project, notify, slug, name]);
 
   return (
     <>

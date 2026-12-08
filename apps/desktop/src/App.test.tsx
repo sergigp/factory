@@ -1,17 +1,18 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { Refusal } from "./api/factory";
 import { boardTask, theFake } from "./test-support/fake-board";
 import { openTask, renderApp } from "./test-support/render-app";
+import { renderWithFactory } from "./test-support/render-with-factory";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 it("should show the first project's board once loaded", async () => {
-  render(<App />);
+  renderWithFactory(<App notifier={null} />);
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "todo-cli" })).toBeInTheDocument();
@@ -21,7 +22,7 @@ it("should show the first project's board once loaded", async () => {
 it("should fail to show the board if the factory cannot be reached, with the settings at hand", async () => {
   theFake().refuse("board", new Error("the factory server at http://127.0.0.1:7777 does not answer"));
   const user = userEvent.setup();
-  render(<App />);
+  renderWithFactory(<App notifier={null} />);
 
   expect(await screen.findByText("Could not load the board: the factory server at http://127.0.0.1:7777 does not answer")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Settings" }));

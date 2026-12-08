@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { addTask, attachImages, editDescription, startPlanning } from "../app/moves";
 import { isMacPlatform, isSubmitShortcut, submitShortcutLabel } from "../app/submit-shortcut";
 import { imageName, referencedImages, renamed, textForNaming, withMissingReferences, withoutStoredNumber, withStoredNames } from "./description-images";
@@ -20,6 +21,7 @@ const MISSED: Record<Missed, string> = {
  * planning were refused stays here, added, to start planning it. */
 export function NewTaskDialog({ copy, onClose }: { copy?: { description: string; images: File[] }; onClose: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [copied] = useState(() => copyForDialog(copy));
   const [description, setDescription] = useState(copied.description);
   const [images, setImages] = useState<readonly File[]>(copied.images);
@@ -52,18 +54,18 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
     const done = await app.act(async () => {
       const referenced = referencedImages(description, images);
       const names = referenced.map((image) => image.name);
-      const task = await addTask(app.project, textForNaming(description, names));
+      const task = await addTask(factory, app.project, textForNaming(description, names));
       const missing = (missed: Missed) => (error: unknown) => {
         setAdded({ task, missed });
         throw error;
       };
-      const stored = await attachImages(app.project, task.slug, referenced).catch(missing("images"));
+      const stored = await attachImages(factory, app.project, task.slug, referenced).catch(missing("images"));
       if (stored.length > 0) {
         const storedNames = new Map(stored.map((attachment, index) => [names[index] ?? "", attachment.name]));
-        await editDescription(app.project, task.slug, withStoredNames(description, storedNames)).catch(missing("references"));
+        await editDescription(factory, app.project, task.slug, withStoredNames(description, storedNames)).catch(missing("references"));
       }
       if (start) {
-        await startPlanning(app.project, task.slug).catch(missing("planning"));
+        await startPlanning(factory, app.project, task.slug).catch(missing("planning"));
       }
     });
     setBusy(false);
@@ -74,7 +76,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
 
   const plan = async (task: Task) => {
     setBusy(true);
-    const done = await app.act(() => startPlanning(app.project, task.slug));
+    const done = await app.act(() => startPlanning(factory, app.project, task.slug));
     setBusy(false);
     if (done) {
       onClose();

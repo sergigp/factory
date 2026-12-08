@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { factory } from "../api/current-factory";
+import { useFactory } from "./factory-context";
 import type { Task } from "../api/factory";
 import { useApp } from "./app-context";
 
@@ -14,6 +14,7 @@ const listeners = new Set<() => void>();
 /** What happened to the approval of the task, and the move that sends it. */
 export function useApproval(task: Task): { state: "idle" | "sending" | "sent"; approve: () => Promise<void> } {
   const app = useApp();
+  const factory = useFactory();
   const key = `${app.project}/${task.slug}@${task.updated_at}`;
   const state = useSyncExternalStore(subscribe, () => approvals.get(key) ?? "idle");
 

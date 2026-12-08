@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { factory } from "../api/current-factory";
+import { useFactory } from "./factory-context";
 import { LIVE_TAIL_FROM, liveTailLines } from "../board/live-tail";
 import { readMore, type Transcript } from "../task/agent-transcript";
 
@@ -15,6 +15,7 @@ interface Followed {
  * while `log` stays the same; the lines to show. Empty when the log cannot
  * be followed, and while another log is the one read. */
 export function useLiveTail(project: string, slug: string, log: string): string[] {
+  const factory = useFactory();
   const [followed, setFollowed] = useState<Followed>({ log, transcript: NOTHING });
 
   useEffect(
@@ -31,7 +32,7 @@ export function useLiveTail(project: string, slug: string, log: string): string[
         },
         LIVE_TAIL_FROM,
       ),
-    [project, slug, log],
+    [factory, project, slug, log],
   );
 
   return followed.log === log ? liveTailLines(followed.transcript) : [];

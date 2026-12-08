@@ -2,8 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
-import { fakeFactory } from "./api/current-factory";
 import { forgetApprovals } from "./app/useApproval";
+import { startNewFake } from "./test-support/fake-board";
 import { resetFakeMermaid } from "./test-support/fake-mermaid";
 
 /** jsdom cannot lay out a diagram: the tests draw with a stand-in for `mermaid`. */
@@ -32,10 +32,10 @@ let blobUrls = 0;
 URL.createObjectURL = () => `blob:test/${(blobUrls += 1)}`;
 URL.revokeObjectURL = () => {};
 
-/** Each test starts on the fake's sample board, with nothing refused,
+/** Each test starts on a new fake's sample board, with nothing refused,
  * outside the desktop app's window and with no settings saved. */
 beforeEach(() => {
-  fakeFactory?.reset();
+  startNewFake();
   resetFakeMermaid();
   forgetApprovals();
   localStorage.clear();

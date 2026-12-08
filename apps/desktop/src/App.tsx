@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppContext, type AppActions, type DialogRequest, type RefusalNotice, type Route } from "./app/app-context";
-import { waitingNotifier } from "./app/current-notifier";
 import type { WaitingNotifier } from "./app/waiting-notifier";
 import { refusalNotice } from "./app/refusal-notice";
 import { Messages } from "./app/Messages";
@@ -18,9 +17,10 @@ import "./App.css";
 
 const NOTICE_MS = 4000;
 
-/** The app. `notifier` tells of tasks waiting on the human: the desktop
- * app's own by default, none in a browser. */
-export function App({ notifier = waitingNotifier }: { notifier?: WaitingNotifier | null }) {
+/** The app, on the factory of the `FactoryProvider` around it. `notifier`
+ * tells of tasks waiting on the human: the desktop app's own, none in a
+ * browser or on the fake. */
+export function App({ notifier }: { notifier: WaitingNotifier | null }) {
   const board = useBoard();
   /** The board as last rendered, for the notification clicks: their
    * listener is registered once. */

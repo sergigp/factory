@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { openOutside } from "../app/open-outside";
 import { approveLabel, useApproval } from "../app/useApproval";
 import { messageOf } from "../app/error-message";
@@ -19,6 +19,7 @@ export function OpenPullRequest({ task }: { task: Task }) {
 /** "Open pull request" and "Close if merged", for a task the factory could not close. */
 export function PublishedActions({ task }: { task: Task }) {
   const app = useApp();
+  const factory = useFactory();
   const [checking, setChecking] = useState(false);
 
   /** The factory only closes a task whose pull request is merged. "Not

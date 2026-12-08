@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { ProjectBoard, SchedulerStatus } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { useScheduler } from "../app/useBoard";
 import { queuedTaskHeading } from "../board/task-text";
 import { Dialog } from "./Dialog";
@@ -51,6 +51,7 @@ function Queue({ status, projects }: { status: SchedulerStatus; projects: Projec
 /** The queued rows, each draggable onto another to take its place. */
 function Waiting({ queue, heading }: { queue: Queued[]; heading: (entry: Queued) => string }) {
   const app = useApp();
+  const factory = useFactory();
   const [dragged, setDragged] = useState<Queued | null>(null);
   const move = (entry: Queued, position: number) => app.act(() => factory.moveInQueue(entry.project, entry.task, position));
 

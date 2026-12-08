@@ -2,6 +2,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { ProjectBoard, TaskDetail } from "../api/factory";
 import { theFake } from "../test-support/fake-board";
+import { withFactory } from "../test-support/render-with-factory";
 import { startPlanning } from "./moves";
 import { useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } from "./useBoard";
 
@@ -9,7 +10,7 @@ import { useBoard, useScheduler, useTaskDetail, WATCH_EVERY_MS, type Loaded } fr
 const ANSWERED = 200;
 
 it("should load the board", async () => {
-  const { result } = renderHook(() => useBoard());
+  const { result } = renderHook(() => useBoard(), { wrapper: withFactory() });
   const first = result.current;
 
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
@@ -18,10 +19,10 @@ it("should load the board", async () => {
 });
 
 it("should load the board again when the factory changes", async () => {
-  const { result } = renderHook(() => useBoard());
+  const { result } = renderHook(() => useBoard(), { wrapper: withFactory() });
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
-  await startPlanning("todo-cli", "archive-done-todos");
+  await startPlanning(theFake(), "todo-cli", "archive-done-todos");
 
   await waitFor(() => expect(phaseOf(result.current, "archive-done-todos")).toEqual("planning"));
 });
@@ -29,7 +30,7 @@ it("should load the board again when the factory changes", async () => {
 it("should fail to load the board if the factory refuses", async () => {
   theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
 
-  const { result } = renderHook(() => useBoard());
+  const { result } = renderHook(() => useBoard(), { wrapper: withFactory() });
 
   await waitFor(() =>
     expect(result.current).toEqual({ status: "failed", message: "the factory server at http://lab:7777 does not answer" }),
@@ -37,7 +38,7 @@ it("should fail to load the board if the factory refuses", async () => {
 });
 
 it("should load a task with its detail", async () => {
-  const { result } = renderHook(() => useTaskDetail("todo-cli", "add-due-dates"));
+  const { result } = renderHook(() => useTaskDetail("todo-cli", "add-due-dates"), { wrapper: withFactory() });
 
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
@@ -47,6 +48,7 @@ it("should load a task with its detail", async () => {
 it("should show loading, not the task before, when asked for another task", async () => {
   const { result, rerender } = renderHook(({ slug }) => useTaskDetail("todo-cli", slug), {
     initialProps: { slug: "add-due-dates" },
+    wrapper: withFactory(),
   });
   await waitFor(() => expect(result.current.status).toEqual("loaded"));
 
@@ -58,7 +60,7 @@ it("should show loading, not the task before, when asked for another task", asyn
 });
 
 it("should fail to load a task that is not there", async () => {
-  const { result } = renderHook(() => useTaskDetail("todo-cli", "no-such-task"));
+  const { result } = renderHook(() => useTaskDetail("todo-cli", "no-such-task"), { wrapper: withFactory() });
 
   await waitFor(() => expect(result.current).toEqual({ status: "failed", message: "task 'no-such-task' not found" }));
 });
@@ -66,7 +68,7 @@ it("should fail to load a task that is not there", async () => {
 it("should read the board again every 5 seconds while an agent builds", async () => {
   onFakeTime();
   const reads = spied("board");
-  renderHook(() => useBoard());
+  renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
@@ -76,7 +78,7 @@ it("should read the board again every 5 seconds while an agent builds", async ()
 
 it("should stop reading the board on a timer once no agent builds", async () => {
   onFakeTime();
-  renderHook(() => useBoard());
+  renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
   const cancelled = theFake().cancel("todo-cli", "export-list-as-json", true);
   await vi.advanceTimersByTimeAsync(2 * ANSWERED);
@@ -90,7 +92,7 @@ it("should stop reading the board on a timer once no agent builds", async () => 
 
 it("should keep reading the board every 5 seconds after one read fails while an agent builds", async () => {
   onFakeTime();
-  renderHook(() => useBoard());
+  renderHook(() => useBoard(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
   theFake().refuse("board", new Error("the factory server at http://lab:7777 does not answer"));
   const reads = spied("board");
@@ -103,7 +105,7 @@ it("should keep reading the board every 5 seconds after one read fails while an 
 it("should read a task again every 5 seconds while its agent runs", async () => {
   onFakeTime();
   const reads = spied("task");
-  renderHook(() => useTaskDetail("todo-cli", "export-list-as-json"));
+  renderHook(() => useTaskDetail("todo-cli", "export-list-as-json"), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
@@ -115,7 +117,7 @@ it("should read the scheduler again every 5 seconds while an agent is at work", 
   onFakeTime();
   theFake().setScheduler({ max_agents: 2, running: [{ project: "todo-cli", task: "export-list-as-json", log: null }], queue: [], usage_limit_resets_at: null, claude_usage: null });
   const reads = spied("scheduler");
-  renderHook(() => useScheduler());
+  renderHook(() => useScheduler(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(2 * (WATCH_EVERY_MS + ANSWERED));
@@ -127,7 +129,7 @@ it("should not read the scheduler on a timer while no agent is at work", async (
   onFakeTime();
   theFake().setScheduler({ max_agents: 2, running: [], queue: [], usage_limit_resets_at: null, claude_usage: null });
   const reads = spied("scheduler");
-  renderHook(() => useScheduler());
+  renderHook(() => useScheduler(), { wrapper: withFactory() });
   await vi.advanceTimersByTimeAsync(ANSWERED);
 
   await vi.advanceTimersByTimeAsync(3 * (WATCH_EVERY_MS + ANSWERED));

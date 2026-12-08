@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { ProjectBoard, SchedulerStatus, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { useAutosave } from "../app/useAutosave";
 import { useScheduler, useTaskDetail, useTimeline } from "../app/useBoard";
 import { isWaitingOnYou, needOf, nextWaiting, queueEntry, type Need } from "../board/task-text";
@@ -32,6 +32,7 @@ interface Shown {
 /** One task: the card of what it needs, its documents, and its facts on the side. */
 export function TaskScreen({ slug, project, from }: Props) {
   const app = useApp();
+  const factory = useFactory();
   const detail = useTaskDetail(app.project, slug);
   const timeline = useTimeline(app.project, slug);
   const scheduler = useScheduler();

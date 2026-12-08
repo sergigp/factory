@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { GateCheck, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
 import { messageOf } from "../app/error-message";
@@ -33,6 +33,7 @@ export function ChecksPanel({ task, onDone }: { task: Task; onDone: () => void }
 /** The checks of the phase, run only when asked: a full build never starts by itself. */
 export function RunChecks({ task }: { task: Task }) {
   const app = useApp();
+  const factory = useFactory();
   const [checks, setChecks] = useState<Checks>({ status: "not-run" });
 
   const run = () => {
@@ -91,13 +92,14 @@ export function CheckList({ checks }: { checks: GateCheck[] }) {
 /** The human's answer to a blocked task: an optional comment and images, sent to resume its phase. */
 function YourAnswer({ slug, phase, onDone }: { slug: string; phase: string; onDone: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [comment, setComment] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
     setBusy(true);
-    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment }, images));
+    const went = await app.act(() => sendAnswer(factory, app.project, slug, { questions: {}, findings: {}, comment }, images));
     setBusy(false);
     if (went) {
       app.notify(`Answer sent. An agent resumed ${phase}.`);

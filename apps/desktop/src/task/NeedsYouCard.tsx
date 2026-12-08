@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { approvePlan, sendFeedback } from "../app/moves";
 import { elapsed, useNow } from "../app/time";
@@ -52,6 +53,7 @@ export function NeedsYouCard({ detail, need, onShowDocument, onDone }: { detail:
 
 function Verdict({ slug, onDone }: { slug: string; onDone: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [text, setText] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -70,7 +72,7 @@ function Verdict({ slug, onDone }: { slug: string; onDone: () => void }) {
     <section className="field" aria-label="Your verdict">
       <h2>Your verdict</h2>
       <div className="actions">
-        <button type="button" className="button primary" disabled={busy} onClick={() => void move(() => approvePlan(app.project, slug), "Plan approved. An agent started building.")}>
+        <button type="button" className="button primary" disabled={busy} onClick={() => void move(() => approvePlan(factory, app.project, slug), "Plan approved. An agent started building.")}>
           Approve plan, start building
         </button>
       </div>
@@ -92,7 +94,7 @@ function Verdict({ slug, onDone }: { slug: string; onDone: () => void }) {
           type="button"
           className="button"
           disabled={busy || text.trim() === ""}
-          onClick={() => void move(() => sendFeedback(app.project, slug, text, images), "Feedback sent. The task is back in Planning.")}
+          onClick={() => void move(() => sendFeedback(factory, app.project, slug, text, images), "Feedback sent. The task is back in Planning.")}
         >
           Send feedback, plan again
         </button>

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import { Refusal, type Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { openInEditor } from "../app/open-outside";
 import { messageOf } from "../app/error-message";
 import { phaseLabel, taskHeading } from "../board/task-text";
@@ -12,6 +12,7 @@ import { TextLink } from "../ui/TextLink";
  * says so here and asks before discarding it. */
 export function CancelDialog({ task, onClose }: { task: Task; onClose: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [workAtRisk, setWorkAtRisk] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [busy, setBusy] = useState(false);

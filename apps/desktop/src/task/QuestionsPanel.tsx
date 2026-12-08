@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Question, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { sendAnswer } from "../app/moves";
 import { count, phaseLabel } from "../board/task-text";
@@ -12,6 +13,7 @@ const OWN = "__own__";
  * in, so sending as it is accepts all of them. */
 export function QuestionsPanel({ task, questions, onShowAnswers, onDone }: { task: Task; questions: Question[]; onShowAnswers: () => void; onDone: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const open = questions.filter((question) => question.status === "open");
   const earlier = questions.filter((question) => question.status === "answered");
   const [choices, setChoices] = useState<Record<string, string>>(() =>
@@ -32,7 +34,7 @@ export function QuestionsPanel({ task, questions, onShowAnswers, onDone }: { tas
     const answers = Object.fromEntries(
       open.map((question) => [question.id, choices[question.id] === OWN ? (words[question.id] ?? "") : (choices[question.id] ?? "")]),
     );
-    const sent = await app.act(() => sendAnswer(app.project, task.slug, { questions: answers, findings: {}, comment }, images));
+    const sent = await app.act(() => sendAnswer(factory, app.project, task.slug, { questions: answers, findings: {}, comment }, images));
     setSending(false);
     if (sent) {
       app.notify(`Answers sent. An agent resumed ${phaseLabel(task.phase).toLowerCase()}.`);

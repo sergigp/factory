@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import type { TaskDetail } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { ImageDrop } from "../app/ImageDrop";
 import { attachImages } from "../app/moves";
 import { shortDate } from "../app/time";
@@ -15,6 +15,7 @@ const SAVE_STATES: Record<Autosave["state"], string> = { saved: "● Saved", sav
 /** The human's request and its images. With `request` (a backlog task) it is edited in place. */
 export function RequestDocument({ detail, request }: { detail: TaskDetail; request: Autosave | undefined }) {
   const app = useApp();
+  const factory = useFactory();
   const [editing, setEditing] = useState(false);
   const { task, attachments } = detail;
   const written = detail.history.find((entry) => entry.event === "created")?.at;
@@ -74,7 +75,7 @@ export function RequestDocument({ detail, request }: { detail: TaskDetail; reque
         onRemove={edit ? (name) => void app.act(() => factory.detach(app.project, task.slug, name)) : undefined}
       />
       {edit && (
-        <ImageDrop images={[]} onAdd={(images) => void app.act(() => attachImages(app.project, task.slug, images))} onRemove={() => {}}>
+        <ImageDrop images={[]} onAdd={(images) => void app.act(() => attachImages(factory, app.project, task.slug, images))} onRemove={() => {}}>
           {null}
         </ImageDrop>
       )}

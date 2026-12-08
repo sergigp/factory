@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { factory } from "../api/current-factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -15,6 +15,7 @@ import { TextLink } from "../ui/TextLink";
 /** This project's queued tasks in the scheduler's order, numbered by their place in the whole queue and reordered by drag and drop or buttons. */
 export function QueueSection({ rows }: { rows: readonly QueueRow[] }) {
   const app = useApp();
+  const factory = useFactory();
   const now = useNow();
   const [drag, setDrag] = useState<{ dragged: number; over: number | null } | null>(null);
   if (rows.length === 0) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { factory } from "../api/current-factory";
+import { useFactory } from "./factory-context";
 import type { Archive, ArchiveOutcome, ArchiveSort } from "../api/factory";
 import { messageOf } from "./error-message";
 import { type Loaded } from "./useBoard";
@@ -20,6 +20,7 @@ interface Read {
 
 /** Reads the first page whenever `search`, `outcome` or `sort` change; `loadMore` adds the next. */
 export function useArchive(project: string, search: string, outcome: ArchiveOutcome | undefined, sort: ArchiveSort): ArchiveList {
+  const factory = useFactory();
   const key = JSON.stringify([project, search, outcome ?? null, sort]);
   const [read, setRead] = useState<Read>({ key, loaded: { status: "loading" } });
   /** The question whose next page is being read, if any. */
@@ -38,7 +39,7 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
     return () => {
       current = false;
     };
-  }, [project, search, outcome, sort, key]);
+  }, [factory, project, search, outcome, sort, key]);
 
   const loadMore = useCallback(() => {
     if (read.key !== key || read.loaded.status !== "loaded" || loadingMore) {
@@ -59,7 +60,7 @@ export function useArchive(project: string, search: string, outcome: ArchiveOutc
         }
       })
       .finally(() => setReadingMoreOf((of) => (of === key ? null : of)));
-  }, [project, search, outcome, sort, key, read, loadingMore]);
+  }, [factory, project, search, outcome, sort, key, read, loadingMore]);
 
   return { loaded: read.key === key ? read.loaded : { status: "loading" }, loadingMore, loadMore };
 }

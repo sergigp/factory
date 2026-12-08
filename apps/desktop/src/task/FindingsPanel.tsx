@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Decision, Finding, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { sendAnswer } from "../app/moves";
 import { count } from "../board/task-text";
 
@@ -21,6 +22,7 @@ const STATUS_LABELS: Record<Finding["status"], string> = {
 /** The findings of verification that wait for a decision. */
 export function FindingsPanel({ task, findings, onDone }: { task: Task; findings: Finding[]; onDone: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const waiting = findings.filter((finding) => finding.status === "needs-decision");
   const [decisions, setDecisions] = useState<Record<string, Decision>>(() =>
     Object.fromEntries(waiting.map((finding) => [finding.id, finding.recommendation ?? "fix"])),
@@ -31,7 +33,7 @@ export function FindingsPanel({ task, findings, onDone }: { task: Task; findings
 
   const send = async () => {
     setSending(true);
-    const sent = await app.act(() => sendAnswer(app.project, task.slug, { questions: {}, findings: decisions, comment }));
+    const sent = await app.act(() => sendAnswer(factory, app.project, task.slug, { questions: {}, findings: decisions, comment }));
     setSending(false);
     if (sent) {
       app.notify(backToPlanning ? "Decisions sent. The task is back in Planning." : "Decisions sent. An agent resumed verification.");

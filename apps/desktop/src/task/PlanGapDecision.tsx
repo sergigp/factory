@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { useApp } from "../app/app-context";
+import { useFactory } from "../app/factory-context";
 import { sendAnswer } from "../app/moves";
 
 /** The required decision for the planner, sent as the answer's comment. */
 export function PlanGapDecision({ slug, onDone }: { slug: string; onDone: () => void }) {
   const app = useApp();
+  const factory = useFactory();
   const [decision, setDecision] = useState("");
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
     setBusy(true);
-    const went = await app.act(() => sendAnswer(app.project, slug, { questions: {}, findings: {}, comment: decision }));
+    const went = await app.act(() => sendAnswer(factory, app.project, slug, { questions: {}, findings: {}, comment: decision }));
     setBusy(false);
     if (went) {
       app.notify("Decision sent. An agent resumed planning.");

@@ -20,6 +20,28 @@ export default tseslint.config(
     },
   },
   {
+    // The screens talk to the `Factory` port they are given (`useFactory`),
+    // never to an adapter: the composition root (`main.tsx`) picks it, and
+    // the tests pick theirs. Types only, such as the `ServerEvents` port,
+    // are fine.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/api/**", "src/main.tsx", "src/test-support/**", "src/test-setup.ts", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^|/)api/(http-factory|fake-factory|fake-task|fake-seed|server-events|server-connection)$",
+              allowTypeImports: true,
+              message: "Use the factory of the FactoryProvider (useFactory), or take it as a parameter.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Vite's own config: `process` is untyped here (no @types/node), so type-aware rules only see `any`.
     files: ["vite.config.ts"],
     extends: [tseslint.configs.disableTypeChecked],

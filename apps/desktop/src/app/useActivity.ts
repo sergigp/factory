@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { factory } from "../api/current-factory";
+import { useFactory } from "./factory-context";
 import type { ActivityEntry } from "../api/factory";
 import { earlierPageBefore } from "../board/activity-rows";
 import { coalesced } from "./coalesced";
@@ -23,6 +23,7 @@ interface Feed {
 
 /** The project's activity, the first page read again whenever the factory changes, earlier pages kept. */
 export function useActivity(project: string): ActivityFeed {
+  const factory = useFactory();
   const [feed, setFeed] = useState<Feed>({ project, loaded: { status: "loading" }, hasEarlier: false });
   /** Whether an earlier page was read: then only it says whether more is left. */
   const pagedEarlier = useRef(false);
@@ -55,7 +56,7 @@ export function useActivity(project: string): ActivityFeed {
       current = false;
       stop();
     };
-  }, [project]);
+  }, [factory, project]);
 
   const loadEarlier = useCallback(() => {
     if (feed.loaded.status !== "loaded") {
@@ -83,7 +84,7 @@ export function useActivity(project: string): ActivityFeed {
         pagedEarlier.current = false;
         setFeed({ project, loaded: { status: "failed", message: messageOf(error) }, hasEarlier: false });
       });
-  }, [project, feed]);
+  }, [factory, project, feed]);
 
   return feed.project === project ? { loaded: feed.loaded, hasEarlier: feed.hasEarlier, loadEarlier } : { loaded: { status: "loading" }, hasEarlier: false, loadEarlier };
 }

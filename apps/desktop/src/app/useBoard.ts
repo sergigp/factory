@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { factory } from "../api/current-factory";
+import { useFactory } from "./factory-context";
 import type { Comment, ProjectBoard, SchedulerStatus, TaskDetail, TimelineEntry } from "../api/factory";
 import { anyAgentBuilding } from "../board/task-text";
 import { coalesced } from "./coalesced";
@@ -15,44 +15,43 @@ export const WATCH_EVERY_MS = 5_000;
 /** Every project with its tasks, kept up to date as they change, and read
  * again every `WATCH_EVERY_MS` while an agent builds, so build progress moves. */
 export function useBoard(): Loaded<ProjectBoard[]> {
-  return useFactory(readBoard, anyAgentBuilding);
+  const factory = useFactory();
+  const read = useCallback(() => factory.board(), [factory]);
+  return useWatched(read, anyAgentBuilding);
 }
 
 /** One task with its questions, findings, plan and history, kept up to date,
  * and read again every `WATCH_EVERY_MS` while its agent runs, so its plan
  * shows what the agent writes. */
 export function useTaskDetail(project: string, slug: string): Loaded<TaskDetail> {
-  const read = useCallback(() => factory.task(project, slug), [project, slug]);
-  return useFactory(read, agentRuns);
+  const factory = useFactory();
+  const read = useCallback(() => factory.task(project, slug), [factory, project, slug]);
+  return useWatched(read, agentRuns);
 }
 
 /** What happened to a task and what the factory did with it, oldest
  * first, read again whenever the factory changes. */
 export function useTimeline(project: string, slug: string): Loaded<TimelineEntry[]> {
-  const read = useCallback(() => factory.timeline(project, slug), [project, slug]);
-  return useFactory(read);
+  const factory = useFactory();
+  const read = useCallback(() => factory.timeline(project, slug), [factory, project, slug]);
+  return useWatched(read);
 }
 
 /** The review comments of a task's pull request, oldest first, read again
  * whenever the factory changes. */
 export function useComments(project: string, slug: string): Loaded<readonly Comment[]> {
-  const read = useCallback(() => factory.comments(project, slug), [project, slug]);
-  return useFactory(read);
+  const factory = useFactory();
+  const read = useCallback(() => factory.comments(project, slug), [factory, project, slug]);
+  return useWatched(read);
 }
 
 /** What the server's scheduler is doing, read again whenever the factory
  * changes and every `WATCH_EVERY_MS` while any task is at work, so the
  * Claude usage its agents say moves. */
 export function useScheduler(): Loaded<SchedulerStatus> {
-  return useFactory(readScheduler, anyAtWork);
-}
-
-function readBoard(): Promise<ProjectBoard[]> {
-  return factory.board();
-}
-
-function readScheduler(): Promise<SchedulerStatus> {
-  return factory.scheduler();
+  const factory = useFactory();
+  const read = useCallback(() => factory.scheduler(), [factory]);
+  return useWatched(read, anyAtWork);
 }
 
 function anyAtWork(status: SchedulerStatus): boolean {
@@ -66,7 +65,8 @@ function agentRuns(detail: TaskDetail): boolean {
 /** What `read` answers, read again whenever the factory changes, and every
  * `WATCH_EVERY_MS` while `watchWhile` holds for the last answer. What an
  * earlier `read` answered is not shown once `read` asks something else. */
-function useFactory<T>(read: () => Promise<T>, watchWhile?: (value: T) => boolean): Loaded<T> {
+function useWatched<T>(read: () => Promise<T>, watchWhile?: (value: T) => boolean): Loaded<T> {
+  const factory = useFactory();
   const [state, setState] = useState<{ read: () => Promise<T>; loaded: Loaded<T> }>({ read, loaded: LOADING });
 
   useEffect(() => {
@@ -104,7 +104,7 @@ function useFactory<T>(read: () => Promise<T>, watchWhile?: (value: T) => boolea
       clearTimeout(timer);
       stop();
     };
-  }, [read, watchWhile]);
+  }, [factory, read, watchWhile]);
 
   return state.read === read ? state.loaded : LOADING;
 }
