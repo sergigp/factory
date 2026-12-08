@@ -73,7 +73,7 @@ it("should go back to the board from the breadcrumb", async () => {
 
   await user.click(within(crumbs).getByRole("button", { name: "‹ Board" }));
 
-  expect([said, screen.queryByRole("navigation", { name: "Breadcrumb" })]).toEqual([expect.stringMatching(/^‹ Board\/#\d+$/), null]);
+  expect([said, screen.queryByRole("navigation", { name: "Breadcrumb" }), screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })]).toEqual([expect.stringMatching(/^‹ Board\/#\d+$/), null, expect.anything()]);
 });
 
 it("should go back to the board from the board tab", async () => {
@@ -83,7 +83,7 @@ it("should go back to the board from the board tab", async () => {
 
   await user.click(within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: /^Board/ }));
 
-  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+  expect([screen.queryByRole("navigation", { name: "Breadcrumb" }), screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })]).toEqual([null, expect.anything()]);
 });
 
 it("should show the document list on a backlog task", async () => {

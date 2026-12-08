@@ -331,7 +331,19 @@ fn it_should_show_no_plan_if_the_committed_read_fails() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &config_with_plan());
     task_repository(&dir, &[task_in(Phase::Closed)]);
-    let committed = Arc::new(InMemoryCommittedPlanRepository::failing());
+    let committed = Arc::new(InMemoryCommittedPlanRepository::failing().with(
+        &slug(),
+        Plan {
+            source: PlanSource::Folder {
+                folder: "openspec/changes/archive/2026-12-07-add-due-dates".to_string(),
+                branch: Some("main".to_string()),
+            },
+            files: vec![PlanFile {
+                path: "proposal.md".to_string(),
+                content: "# Why\n".to_string(),
+            }],
+        },
+    ));
     let api = api_over(
         &dir,
         Ports {
