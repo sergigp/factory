@@ -4,12 +4,10 @@ use super::client::Client;
 use super::error::CliError;
 use super::scheduler;
 use factory_core::api::query::Query;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::error_code::ErrorCode;
+use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::TaskView;
-
-const AGENT: &str = "agent";
-const PULL_REQUEST: &str = "pull-request";
 
 /// Asks the server to start the task's agent now, ahead of the tasks that
 /// wait for one. The task as its run found it.
@@ -37,12 +35,16 @@ pub fn follow(
     for event in events {
         let _ = writeln!(progress, "{task}: {}", event?.kind);
         let now: TaskView = client.query(Query::Status { task: task.clone() })?;
-        if ![AGENT, PULL_REQUEST].contains(&now.waits_on.as_str()) || !now.agent_running {
+        if ![WaitingFor::Agent, WaitingFor::PullRequest]
+            .map(WaitingFor::as_str)
+            .contains(&now.waits_on.as_str())
+            || !now.agent_running
+        {
             return Ok(now);
         }
     }
     Err(CliError::new(
-        INTERNAL,
+        ErrorCode::Internal,
         "the factory server stopped saying what happens to the task",
     ))
 }
@@ -139,7 +141,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "no-agent-works",
+                ErrorCode::NoAgentWorks,
                 "no agent works in ready-to-build: there is nothing to run"
             ))
         );
@@ -277,7 +279,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
         assert_eq!(progress, Vec::<u8>::new());
     }

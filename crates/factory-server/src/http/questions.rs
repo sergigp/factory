@@ -1,10 +1,13 @@
+use axum::Json;
 use axum::extract::State;
 use factory_core::api::command::{Command, QuestionInput};
 use factory_core::api::query::Query;
+use factory_core::views::question_view::{QuestionListView, QuestionView};
 
-use super::dto::RequestQuery;
+use super::dto::{QuestionListQuery, TaskQuery};
+use super::error::HttpError;
 use super::extract::{Body, OnTask, Params, Segments};
-use super::reply::{Answer, ask, change};
+use super::reply::{ask, change};
 use super::{selector, task_named};
 use crate::factory::Factory;
 
@@ -12,13 +15,13 @@ use crate::factory::Factory;
 pub async fn list(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<QuestionListQuery>,
+) -> Result<Json<QuestionListView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     let query = Query::QuestionList {
         task,
-        open: query.open,
+        open: params.open,
     };
     ask(factory, project, query).await
 }
@@ -27,10 +30,10 @@ pub async fn list(
 pub async fn add(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     Body(question): Body<QuestionInput>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+) -> Result<Json<QuestionView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     change(factory, project, Command::QuestionAdd { task, question }).await
 }

@@ -30,6 +30,13 @@ impl MergeMethod {
             })
     }
 
+    /// The first method of `allowed` in `PREFERRED` order, if any.
+    pub fn preferred(allowed: &[MergeMethod]) -> Option<Self> {
+        Self::PREFERRED
+            .into_iter()
+            .find(|method| allowed.contains(method))
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             MergeMethod::Squash => "squash",
@@ -74,6 +81,30 @@ mod tests {
                     .to_string()
             ))
         );
+    }
+
+    #[test]
+    fn it_should_prefer_squash_then_merge_then_rebase() {
+        let preferred = [
+            vec![MergeMethod::Rebase, MergeMethod::Merge, MergeMethod::Squash],
+            vec![MergeMethod::Rebase, MergeMethod::Merge],
+            vec![MergeMethod::Rebase],
+        ]
+        .map(|allowed| MergeMethod::preferred(&allowed));
+
+        assert_eq!(
+            preferred,
+            [
+                Some(MergeMethod::Squash),
+                Some(MergeMethod::Merge),
+                Some(MergeMethod::Rebase)
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_prefer_no_method_if_none_is_allowed() {
+        assert_eq!(MergeMethod::preferred(&[]), None);
     }
 
     #[test]

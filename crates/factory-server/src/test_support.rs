@@ -84,6 +84,22 @@ pub fn started(agents: &InMemoryAgentRunner) -> Vec<String> {
 /// How long a test waits for what must happen before it fails.
 pub const LONG: Duration = Duration::from_secs(10);
 
+/// Asks `condition` every few milliseconds until it holds or `timeout`
+/// passed; whether it held. A test that gives up lets its assertion say
+/// what it found.
+pub fn eventually(timeout: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let waited = Instant::now();
+    loop {
+        if condition() {
+            return true;
+        }
+        if waited.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Keeps agents at work until a test lets them go on. An agent whose test
 /// ended goes on by itself.
 pub struct Hold {
@@ -195,10 +211,7 @@ pub fn works_until_stopped(host: &AgentHost, started: Sender<()>) -> AgentScript
     let host = host.clone();
     Box::new(move |session| {
         let _ = started.send(());
-        let waited = Instant::now();
-        while !host.stops_session(&session.log) && waited.elapsed() < LONG {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        eventually(LONG, || host.stops_session(&session.log));
         AgentExit::Completed
     })
 }

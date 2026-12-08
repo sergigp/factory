@@ -119,6 +119,13 @@ impl Command {
             | Self::Approve { task } => Some(task),
         }
     }
+
+    /// Whether the title agent titles the task again once the command
+    /// succeeds: a task that was just captured, or whose description was
+    /// rewritten.
+    pub fn retitles(&self) -> bool {
+        matches!(self, Self::Add { .. } | Self::Edit { .. })
+    }
 }
 
 /// The risk flags of `factory report`, as typed.
@@ -185,6 +192,30 @@ pub struct FindingInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_should_retitle_a_task_only_once_it_is_added_or_edited() {
+        let commands = [
+            Command::Add {
+                description: "Add due dates".to_string(),
+                slug: None,
+            },
+            Command::Edit {
+                task: "add-due-dates".to_string(),
+                description: "Add due dates to tasks".to_string(),
+            },
+            Command::Title {
+                task: "add-due-dates".to_string(),
+            },
+            Command::Plan {
+                task: "add-due-dates".to_string(),
+            },
+        ];
+
+        let retitled = commands.each_ref().map(Command::retitles);
+
+        assert_eq!(retitled, [true, true, false, false]);
+    }
 
     #[test]
     fn it_should_name_the_task_of_a_command_only_if_it_has_one() {

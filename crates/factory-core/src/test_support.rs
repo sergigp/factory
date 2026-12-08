@@ -32,8 +32,6 @@ use crate::domain::question::question_id::QuestionId;
 use crate::domain::question::question_option::QuestionOption;
 use crate::domain::question::question_status::QuestionStatus;
 use crate::domain::services::outcome_reporter::OutcomeReporter;
-use crate::domain::services::playbook_finder::PlaybookFinder;
-use crate::domain::services::readiness_checker::ReadinessChecker;
 use crate::domain::services::task_lister::TaskLister;
 use crate::domain::task::complexity::Complexity;
 use crate::domain::task::history_entry::HistoryEntry;
@@ -46,8 +44,6 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_description::TaskDescription;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
-use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
-use crate::infrastructure::repositories::claude_mcp_server_repository::FakeMcpServerRepository;
 use crate::infrastructure::repositories::file_attachment_repository::FileAttachmentRepository;
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
@@ -61,8 +57,6 @@ use crate::infrastructure::repositories::file_task_log_repository::FileTaskLogRe
 use crate::infrastructure::repositories::file_task_repository::{
     FileTaskRepository, TaskRepository,
 };
-use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
-use crate::infrastructure::repositories::path_program_finder::FakeProgramFinder;
 use crate::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
@@ -362,28 +356,6 @@ pub fn playbooks_for_every_phase(dir: &TestFactoryDir) -> Arc<FilePlaybookReposi
     )
 }
 
-/// The readiness of the project of `dir`, named `repository`, on the
-/// ports given.
-pub fn readiness_checker(
-    dir: &TestFactoryDir,
-    configs: Arc<dyn ConfigRepository>,
-    playbooks: PlaybookFinder,
-    agents: Arc<dyn AgentRunner>,
-    pull_requests: Arc<dyn PullRequestRepository>,
-    programs: FakeProgramFinder,
-) -> ReadinessChecker {
-    ReadinessChecker::new(
-        "repository".to_string(),
-        dir.paths().root().to_path_buf(),
-        configs,
-        playbooks,
-        agents,
-        pull_requests,
-        Arc::new(programs),
-        Arc::new(FakeMcpServerRepository::empty()),
-    )
-}
-
 /// Reads the tasks given, with the questions, findings and locks of the
 /// task every test uses as they are in `dir`.
 pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
@@ -391,11 +363,12 @@ pub fn task_lister(dir: &TestFactoryDir, tasks: &[Task]) -> TaskLister {
         task_repository(dir, tasks),
         Arc::new(FileQuestionRepository::new(dir.paths())),
         Arc::new(FileFindingRepository::new(dir.paths())),
-        Arc::new(FilePlanRepository::new(Arc::new(
-            TomlConfigRepository::new(dir.paths()),
-        ))),
+        Arc::new(FilePlanRepository::new(
+            Arc::new(TomlConfigRepository::new(dir.paths())),
+            dir.paths(),
+        )),
         Arc::new(FileAttachmentRepository::new(dir.paths())),
-        TaskLocks::new(dir.paths()),
+        Arc::new(TaskLocks::new(dir.paths())),
         clock(),
     )
 }

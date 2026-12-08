@@ -40,7 +40,7 @@ use factory_core::infrastructure::repositories::git_worktree_repository::InMemor
 use factory_core::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use factory_core::infrastructure::shared::agent_host::AgentHost;
 use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
-use factory_core::infrastructure::shared::task_lock::TaskLocks;
+use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use factory_core::test_support::{
     SLUG, after, attachment_repository, clock, config_repository, ended, idle, initialise_project,
     now, ready_for_agents, reported_in, slug, some_config, some_task, task_in, task_repository,
@@ -72,13 +72,15 @@ use crate::listen_addresses::ListenAddresses;
 use crate::server::{self, RunningServer};
 use crate::server_config::ServerConfig;
 use crate::test_support::{
-    Hold, LONG, StoppableAgents, asks_a_human, project, started, waiting, works_until_stopped,
+    Hold, LONG, StoppableAgents, asks_a_human, eventually, project, started, waiting,
+    works_until_stopped,
 };
+use factory_core::domain::shared::error_code::ErrorCode;
 
 #[test]
 fn it_should_say_its_versions() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<VersionView>(&server, "/version", &[]);
 
@@ -112,7 +114,7 @@ fn it_should_add_a_task() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<TaskView>(
         &server,
@@ -140,7 +142,7 @@ fn it_should_title_an_added_task_soon_after() {
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
     let agent = Arc::new(InMemoryAppAgent::answering("Due dates for todos"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -198,7 +200,7 @@ fn it_should_answer_an_add_with_the_title_pending() {
     config_repository(&dir, &config);
     task_repository(&dir, &[]);
     let agent = Arc::new(InMemoryAppAgent::holding("Due dates for todos"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -261,7 +263,7 @@ fn it_should_clear_the_title_pending_once_the_title_is_stored() {
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
     let agent = Arc::new(InMemoryAppAgent::holding("Due dates for todos"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -301,7 +303,7 @@ fn it_should_clear_the_title_pending_and_publish_a_change_if_the_title_fails() {
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
     let agent = Arc::new(InMemoryAppAgent::failing("not logged in"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -341,7 +343,7 @@ fn it_should_answer_an_edit_with_the_title_pending() {
     config_repository(&dir, &some_config());
     task_repository(&dir, &[titled(some_task())]);
     let agent = Arc::new(InMemoryAppAgent::holding("Due dates and overdue filter"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -383,7 +385,7 @@ fn it_should_not_mark_the_title_pending_if_an_edit_keeps_the_title() {
     config_repository(&dir, &some_config());
     task_repository(&dir, &[titled(some_task())]);
     let agent = Arc::new(InMemoryAppAgent::answering("Due dates and overdue filter"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -419,7 +421,7 @@ fn it_should_title_an_edited_task_again() {
         }],
     );
     let agent = Arc::new(InMemoryAppAgent::answering("Due dates and overdue filter"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -476,7 +478,7 @@ fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
     let agent = Arc::new(InMemoryAppAgent::failing("not logged in"));
-    let server = serve(api_over(
+    let server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -537,7 +539,7 @@ fn it_should_title_the_open_untitled_tasks_when_it_starts() {
         },
     ];
 
-    let _server = serve(api_over(
+    let _server = serve(api(
         &dir,
         Ports {
             app_agent: agent.clone(),
@@ -561,7 +563,7 @@ fn it_should_title_the_open_untitled_tasks_when_it_starts() {
 fn it_should_list_the_tasks_of_the_project_of_a_directory() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
 
@@ -574,7 +576,7 @@ fn it_should_list_the_tasks_of_a_project_by_its_name() {
     let repository = dir.paths().root().display().to_string();
     initialise_project(&dir.home(), "repository", &repository);
     task_repository(&dir, &[titled(first_task())]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<TaskListView>(&server, "/projects/repository/tasks", &[]);
 
@@ -608,7 +610,7 @@ fn it_should_list_the_projects() {
 #[test]
 fn it_should_fail_to_show_a_task_that_does_not_exist() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ApiError>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
 
@@ -616,7 +618,7 @@ fn it_should_fail_to_show_a_task_that_does_not_exist() {
         response,
         (
             404,
-            ApiError::new("not-found", "task 'add-due-dates' not found")
+            ApiError::new(ErrorCode::NotFound, "task 'add-due-dates' not found")
         )
     );
 }
@@ -625,7 +627,7 @@ fn it_should_fail_to_show_a_task_that_does_not_exist() {
 fn it_should_fail_to_report_an_unknown_outcome() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -639,7 +641,7 @@ fn it_should_fail_to_report_an_unknown_outcome() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "unknown outcome 'finished'; expected one of: done, plan-gap, needs-human"
             )
         )
@@ -649,7 +651,7 @@ fn it_should_fail_to_report_an_unknown_outcome() {
 #[test]
 fn it_should_fail_if_the_body_cannot_be_read() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(&server, "/projects/-/tasks", &here(&dir), json!({}));
 
@@ -658,7 +660,7 @@ fn it_should_fail_if_the_body_cannot_be_read() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: missing field `description` at line 1 column 2"
             )
         )
@@ -668,7 +670,7 @@ fn it_should_fail_if_the_body_cannot_be_read() {
 #[test]
 fn it_should_fail_if_neither_project_nor_directory_is_given() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ApiError>(&server, "/projects/-/tasks", &[]);
 
@@ -677,7 +679,7 @@ fn it_should_fail_if_neither_project_nor_directory_is_given() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "name a project, or say where you work: /projects/-/… needs the `project` or the `directory` query parameter"
             )
         )
@@ -688,7 +690,7 @@ fn it_should_fail_if_neither_project_nor_directory_is_given() {
 fn it_should_fail_to_build_a_task_in_the_backlog() {
     let dir = TestFactoryDir::new();
     let tasks = task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -701,7 +703,7 @@ fn it_should_fail_to_build_a_task_in_the_backlog() {
         response,
         (
             409,
-            ApiError::new("illegal-move", "cannot build a task in backlog")
+            ApiError::new(ErrorCode::IllegalMove, "cannot build a task in backlog")
         )
     );
     assert_eq!(tasks.list().unwrap(), vec![some_task()]);
@@ -722,7 +724,7 @@ fn it_should_fail_if_the_factory_home_cannot_be_read() {
         (
             500,
             ApiError::new(
-                "internal",
+                ErrorCode::Internal,
                 format!(
                     "could not read {}: Not a directory (os error 20)",
                     home.display()
@@ -735,7 +737,7 @@ fn it_should_fail_if_the_factory_home_cannot_be_read() {
 #[test]
 fn it_should_fail_for_a_route_it_does_not_have() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ApiError>(&server, "/boards", &[]);
 
@@ -743,7 +745,7 @@ fn it_should_fail_for_a_route_it_does_not_have() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /api/v1/boards")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /api/v1/boards")
         )
     );
 }
@@ -751,7 +753,7 @@ fn it_should_fail_for_a_route_it_does_not_have() {
 #[test]
 fn it_should_fail_for_a_route_of_another_version_of_the_api() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(at(&server, "GET", "/api/v2/version").call());
 
@@ -759,7 +761,7 @@ fn it_should_fail_for_a_route_of_another_version_of_the_api() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /api/v2/version")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /api/v2/version")
         )
     );
 }
@@ -767,7 +769,7 @@ fn it_should_fail_for_a_route_of_another_version_of_the_api() {
 #[test]
 fn it_should_fail_for_a_route_of_the_api_written_with_more_slashes() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(at(&server, "GET", "//api/v1/version").call());
 
@@ -775,7 +777,7 @@ fn it_should_fail_for_a_route_of_the_api_written_with_more_slashes() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route //api/v1/version")
+            ApiError::new(ErrorCode::NotFound, "the API has no route //api/v1/version")
         )
     );
 }
@@ -783,7 +785,7 @@ fn it_should_fail_for_a_route_of_the_api_written_with_more_slashes() {
 #[test]
 fn it_should_fail_for_a_page_asked_by_a_name_it_does_not_answer_to() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = raw::<ApiError>(&server, "GET / HTTP/1.1\r\nHost: elsewhere.example\r\n\r\n");
 
@@ -793,7 +795,7 @@ fn it_should_fail_for_a_page_asked_by_a_name_it_does_not_answer_to() {
 #[test]
 fn it_should_fail_to_write_outside_the_api() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(at(&server, "POST", "/tasks").call());
 
@@ -801,7 +803,7 @@ fn it_should_fail_to_write_outside_the_api() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /tasks")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /tasks")
         )
     );
 }
@@ -810,7 +812,7 @@ fn it_should_fail_to_write_outside_the_api() {
 #[test]
 fn it_should_serve_the_web_ui() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let pages = [page(&server, "/"), page(&server, "/tasks/add-due-dates")];
 
@@ -827,7 +829,7 @@ fn it_should_serve_the_web_ui() {
 #[test]
 fn it_should_serve_the_web_ui_to_a_page_of_any_origin() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = at(&server, "GET", "/")
         .set("Origin", "https://elsewhere.example")
@@ -844,7 +846,7 @@ fn it_should_serve_the_web_ui_to_a_page_of_any_origin() {
 #[test]
 fn it_should_answer_for_the_web_ui_without_its_body_if_only_asked_what_it_is() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = at(&server, "HEAD", "/").call().unwrap();
 
@@ -866,7 +868,7 @@ fn it_should_answer_for_the_web_ui_without_its_body_if_only_asked_what_it_is() {
 #[test]
 fn it_should_fail_for_a_file_outside_the_assets_the_web_ui_does_not_have() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let responses = ["/favicon.ico", "/robots.txt", "/tasks/gone.js"]
         .map(|path| answer::<ApiError>(at(&server, "GET", path).call()));
@@ -876,15 +878,15 @@ fn it_should_fail_for_a_file_outside_the_assets_the_web_ui_does_not_have() {
         [
             (
                 404,
-                ApiError::new("not-found", "the API has no route /favicon.ico")
+                ApiError::new(ErrorCode::NotFound, "the API has no route /favicon.ico")
             ),
             (
                 404,
-                ApiError::new("not-found", "the API has no route /robots.txt")
+                ApiError::new(ErrorCode::NotFound, "the API has no route /robots.txt")
             ),
             (
                 404,
-                ApiError::new("not-found", "the API has no route /tasks/gone.js")
+                ApiError::new(ErrorCode::NotFound, "the API has no route /tasks/gone.js")
             ),
         ]
     );
@@ -894,7 +896,7 @@ fn it_should_fail_for_a_file_outside_the_assets_the_web_ui_does_not_have() {
 #[test]
 fn it_should_serve_the_files_of_the_web_ui() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let script = INDEX
         .split('"')
         .find_map(|quoted| quoted.strip_prefix("./assets/"))
@@ -923,7 +925,7 @@ fn it_should_serve_the_files_of_the_web_ui() {
 #[test]
 fn it_should_fail_for_a_file_the_web_ui_does_not_have() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(at(&server, "GET", "/assets/gone.js").call());
 
@@ -931,7 +933,7 @@ fn it_should_fail_for_a_file_the_web_ui_does_not_have() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /assets/gone.js")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /assets/gone.js")
         )
     );
 }
@@ -940,7 +942,7 @@ fn it_should_fail_for_a_file_the_web_ui_does_not_have() {
 #[test]
 fn it_should_keep_the_api_next_to_the_web_ui() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<VersionView>(&server, "/version", &[]);
 
@@ -960,7 +962,7 @@ fn it_should_keep_the_api_next_to_the_web_ui() {
 #[test]
 fn it_should_say_how_to_build_the_web_ui_if_it_has_none() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = page(&server, "/");
 
@@ -983,7 +985,7 @@ fn it_should_say_how_to_build_the_web_ui_if_it_has_none() {
 #[test]
 fn it_should_fail_for_a_page_if_it_has_no_web_ui() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(at(&server, "GET", "/tasks/add-due-dates").call());
 
@@ -991,7 +993,10 @@ fn it_should_fail_for_a_page_if_it_has_no_web_ui() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /tasks/add-due-dates")
+            ApiError::new(
+                ErrorCode::NotFound,
+                "the API has no route /tasks/add-due-dates"
+            )
         )
     );
 }
@@ -1010,7 +1015,7 @@ fn it_should_answer_a_failing_gate_with_its_view() {
         checks: Arc::new(FakeCheckRunner::failing(&["lint"])),
         ..ports(&dir)
     };
-    let server = serve(api_over(&dir, ports));
+    let server = serve(api(&dir, ports));
 
     let response = get::<GateView>(&server, "/projects/-/tasks/add-due-dates/gate", &here(&dir));
 
@@ -1048,7 +1053,7 @@ fn it_should_answer_an_advance_that_did_not_move_the_task_with_its_view() {
         checks: Arc::new(FakeCheckRunner::failing(&["lint"])),
         ..ports(&dir)
     };
-    let server = serve(api_over(&dir, ports));
+    let server = serve(api(&dir, ports));
 
     let response = post::<AdvanceView>(
         &server,
@@ -1089,7 +1094,7 @@ fn it_should_answer_an_advance_that_did_not_move_the_task_with_its_view() {
 fn it_should_fail_to_find_a_project_named_like_no_project() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let query = [here(&dir), vec![("project", "-".to_string())]].concat();
 
     let response = get::<ApiError>(&server, "/projects/-/tasks", &query);
@@ -1099,7 +1104,7 @@ fn it_should_fail_to_find_a_project_named_like_no_project() {
         (
             404,
             ApiError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project '-' not found; `factory projects` lists the projects the factory is set up for"
             )
         )
@@ -1109,7 +1114,7 @@ fn it_should_fail_to_find_a_project_named_like_no_project() {
 #[test]
 fn it_should_take_a_task_no_path_can_name_from_the_query() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let query = [here(&dir), vec![("task", "..".to_string())]].concat();
 
     let response = get::<ApiError>(&server, "/projects/-/tasks/-", &query);
@@ -1119,7 +1124,7 @@ fn it_should_take_a_task_no_path_can_name_from_the_query() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "task slug must be kebab-case, start with a letter and be at most 50 characters: '..'"
             )
         )
@@ -1129,7 +1134,7 @@ fn it_should_take_a_task_no_path_can_name_from_the_query() {
 #[test]
 fn it_should_fail_if_the_directory_is_not_absolute() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let query = [("directory", "code/todo-cli".to_string())];
 
     let response = get::<ApiError>(&server, "/projects/-/tasks", &query);
@@ -1139,7 +1144,7 @@ fn it_should_fail_if_the_directory_is_not_absolute() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "`directory` must be an absolute path on the server's machine, not 'code/todo-cli'"
             )
         )
@@ -1149,7 +1154,7 @@ fn it_should_fail_if_the_directory_is_not_absolute() {
 #[test]
 fn it_should_fail_to_initialise_a_repository_whose_path_is_not_absolute() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(&server, "/projects", &[], json!({ "repository": "." }));
 
@@ -1158,7 +1163,7 @@ fn it_should_fail_to_initialise_a_repository_whose_path_is_not_absolute() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "`repository` must be an absolute path on the server's machine, not '.'"
             )
         )
@@ -1168,7 +1173,7 @@ fn it_should_fail_to_initialise_a_repository_whose_path_is_not_absolute() {
 #[test]
 fn it_should_fail_for_a_method_a_route_does_not_take() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(
         ureq::delete(&url(&server, "/projects"))
@@ -1180,7 +1185,10 @@ fn it_should_fail_for_a_method_a_route_does_not_take() {
         response,
         (
             405,
-            ApiError::new("not-found", "the API has no DELETE /api/v1/projects")
+            ApiError::new(
+                ErrorCode::NotFound,
+                "the API has no DELETE /api/v1/projects"
+            )
         )
     );
 }
@@ -1188,7 +1196,7 @@ fn it_should_fail_for_a_method_a_route_does_not_take() {
 #[test]
 fn it_should_fail_if_a_name_in_the_path_is_not_text() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = raw(
         &server,
@@ -1199,7 +1207,10 @@ fn it_should_fail_if_a_name_in_the_path_is_not_text() {
         response,
         (
             400,
-            ApiError::new("invalid-input", "invalid path: Invalid UTF-8 in `task`")
+            ApiError::new(
+                ErrorCode::InvalidInput,
+                "invalid path: Invalid UTF-8 in `task`"
+            )
         )
     );
 }
@@ -1207,7 +1218,7 @@ fn it_should_fail_if_a_name_in_the_path_is_not_text() {
 #[test]
 fn it_should_fail_if_the_body_is_too_large() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let one_byte_too_many = " ".repeat(2 * 1024 * 1024 + 1);
 
@@ -1225,7 +1236,7 @@ fn it_should_fail_if_the_body_is_too_large() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: Failed to buffer the request body: length limit exceeded"
             )
         )
@@ -1237,7 +1248,7 @@ fn it_should_attach_an_image_sent_as_its_bytes() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let mut events = listen(&server);
 
     let response = upload::<AttachmentView>(
@@ -1268,7 +1279,7 @@ fn it_should_detach_an_image_by_its_name() {
             &ImageBytes::new(image(4)).unwrap(),
         )
         .unwrap();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let mut events = listen(&server);
 
     let response = remove_image(&server, &dir, "01-screenshot.png");
@@ -1289,7 +1300,7 @@ fn it_should_fail_to_detach_past_the_backlog() {
             ..some_task()
         }],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response: (u16, ApiError) = remove_image(&server, &dir, "01-screenshot.png");
 
@@ -1298,7 +1309,7 @@ fn it_should_fail_to_detach_past_the_backlog() {
         (
             409,
             ApiError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot remove images from a task in planning"
             )
         )
@@ -1310,7 +1321,7 @@ fn it_should_attach_an_image_larger_than_a_json_body() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let three_mib = 3 * 1024 * 1024;
 
     let response = upload::<AttachmentView>(
@@ -1333,7 +1344,7 @@ fn it_should_fail_to_attach_a_body_over_10_mib() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = upload::<ApiError>(
         &server,
@@ -1348,7 +1359,7 @@ fn it_should_fail_to_attach_a_body_over_10_mib() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: Failed to buffer the request body: length limit exceeded"
             )
         )
@@ -1361,7 +1372,7 @@ fn it_should_fail_to_attach_a_body_without_a_media_type() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = upload::<ApiError>(&server, &dir, "screenshot.png", None, &image(4));
 
@@ -1370,7 +1381,7 @@ fn it_should_fail_to_attach_a_body_without_a_media_type() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "an image must be PNG, JPEG, GIF or WebP, not ''"
             )
         )
@@ -1383,7 +1394,7 @@ fn it_should_serve_an_attachment_with_its_media_type() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     upload::<AttachmentView>(
         &server,
         &dir,
@@ -1420,7 +1431,7 @@ fn it_should_serve_an_attachment_with_its_media_type() {
         (
             404,
             ApiError::new(
-                "attachment-not-found",
+                ErrorCode::AttachmentNotFound,
                 "attachment '09-nothing.png' not found for task 'add-due-dates'"
             )
         )
@@ -1451,7 +1462,7 @@ fn it_should_show_the_files_of_a_plan() {
             ..task_in(Phase::Planning)
         }],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<PlanView>(&server, "/projects/-/tasks/add-due-dates/plan", &here(&dir));
 
@@ -1475,7 +1486,7 @@ fn it_should_list_the_logs_of_a_task() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
     log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<LogListView>(&server, "/projects/-/tasks/add-due-dates/logs", &here(&dir));
 
@@ -1499,7 +1510,7 @@ fn it_should_show_a_log_by_its_name() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
     log_file(&dir, "20260101T000000Z-building.jsonl", "{}\n");
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let query = [
         here(&dir),
         vec![("name", "20260101T000000Z-building.jsonl".to_string())],
@@ -1524,7 +1535,7 @@ fn it_should_show_a_log_by_its_name() {
 fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let query = [here(&dir), vec![("name", "../task.json".to_string())]].concat();
 
     let response = get::<ApiError>(&server, "/projects/-/tasks/add-due-dates/logs", &query);
@@ -1534,7 +1545,7 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
         (
             404,
             ApiError::new(
-                "log-not-found",
+                ErrorCode::LogNotFound,
                 "log '../task.json' not found for task 'add-due-dates'"
             )
         )
@@ -1545,7 +1556,7 @@ fn it_should_fail_to_show_a_log_that_is_not_the_tasks() {
 fn it_should_answer_the_activity_with_task_numbers() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[first_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, activity) = get::<ActivityView>(&server, "/projects/-/activity", &here(&dir));
 
@@ -1566,7 +1577,7 @@ fn it_should_answer_the_activity_with_task_numbers() {
 fn it_should_answer_the_board_with_task_numbers() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[first_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, tasks) = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
 
@@ -1601,7 +1612,7 @@ fn it_should_answer_the_board_with_task_costs() {
         ..first_task()
     };
     task_repository(&dir, &[task]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, tasks) = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
 
@@ -1636,7 +1647,7 @@ fn it_should_answer_task_costs_in_dollars() {
         ..first_task()
     };
     task_repository(&dir, &[task]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, tasks) = get::<serde_json::Value>(&server, "/projects/-/tasks", &here(&dir));
 
@@ -1656,7 +1667,7 @@ fn it_should_answer_no_cost_for_a_task_without_usage() {
             ..first_task()
         }],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, tasks) = get::<TaskListView>(&server, "/projects/-/tasks", &here(&dir));
 
@@ -1677,7 +1688,7 @@ fn it_should_answer_no_cost_for_a_task_without_usage() {
 fn it_should_answer_the_activity_of_a_project() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ActivityView>(
         &server,
@@ -1713,7 +1724,7 @@ fn it_should_answer_the_activity_of_a_project() {
 fn it_should_fail_activity_if_limit_is_not_a_number() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, error) = get::<ApiError>(
         &server,
@@ -1724,10 +1735,10 @@ fn it_should_fail_activity_if_limit_is_not_a_number() {
     assert_eq!(
         (
             status,
-            &*error.code,
+            error.code,
             error.message.starts_with("invalid query: ")
         ),
-        (400, "invalid-input", true)
+        (400, ErrorCode::InvalidInput, true)
     );
 }
 
@@ -1749,7 +1760,7 @@ fn it_should_answer_the_archive_of_a_project() {
             ended("older-cancel", Phase::Cancelled, "cancelled", 4),
         ],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ArchiveView>(
         &server,
@@ -1804,7 +1815,7 @@ fn it_should_pass_the_sort_to_the_archive() {
             costing("slow", Phase::Closed, "closed", 3, 0, 600),
         ],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, archive) = get::<ArchiveView>(
         &server,
@@ -1832,7 +1843,7 @@ fn it_should_answer_the_archive_stats_of_a_project() {
         &dir,
         &[costing("done", Phase::Closed, "closed", 2, 1_500_000, 90)],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ArchiveStatsView>(&server, "/projects/-/archive/stats", &here(&dir));
 
@@ -1860,7 +1871,7 @@ fn it_should_answer_the_archive_stats_of_a_project() {
 #[test]
 fn it_should_fail_archive_if_offset_is_not_a_number() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, error) = get::<ApiError>(
         &server,
@@ -1871,10 +1882,10 @@ fn it_should_fail_archive_if_offset_is_not_a_number() {
     assert_eq!(
         (
             status,
-            &*error.code,
+            error.code,
             error.message.starts_with("invalid query: ")
         ),
-        (400, "invalid-input", true)
+        (400, ErrorCode::InvalidInput, true)
     );
 }
 
@@ -1895,7 +1906,7 @@ fn it_should_leave_archived_tasks_out_of_the_board() {
             first_task(),
         ],
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, board) = get::<ProjectBoardListView>(&server, "/tasks", &[]);
 
@@ -1927,7 +1938,13 @@ fn it_should_follow_the_last_lines_of_a_session_at_work() {
         std::fs::write(&session.log, "one\ntwo\nthree\n").unwrap();
         writes_the_rest(session)
     })]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     post::<TaskView>(
         &server,
         "/projects/-/tasks/add-due-dates/run",
@@ -1963,7 +1980,7 @@ fn it_should_follow_the_last_lines_of_a_log_that_is_over() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
     log_file(&dir, "20260102T000000Z-building.jsonl", "one\ntwo\n");
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let mut log = stream(
         &server,
@@ -1996,7 +2013,13 @@ fn it_should_follow_only_new_lines_with_a_tail_of_zero() {
         std::fs::write(&session.log, "one\ntwo\n").unwrap();
         writes_the_rest(session)
     })]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     post::<TaskView>(
         &server,
         "/projects/-/tasks/add-due-dates/run",
@@ -2016,6 +2039,7 @@ fn it_should_follow_only_new_lines_with_a_tail_of_zero() {
     );
     // The first read has been done once the stream answers its headers:
     // let it tick before the rest is written.
+    // Kept fixed: that first read shows nowhere a test could poll for it.
     std::thread::sleep(Duration::from_millis(600));
     hold.release(1);
 
@@ -2037,7 +2061,13 @@ fn it_should_carry_the_log_of_the_session_at_work_in_task_views() {
             AgentExit::Completed
         },
     ))]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     post::<TaskView>(
         &server,
         "/projects/-/tasks/add-due-dates/run",
@@ -2072,7 +2102,7 @@ fn it_should_carry_no_current_log_if_no_session_is_at_work() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
     log_file(&dir, "20260102T000000Z-building.jsonl", "one\n");
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let status = get::<TaskView>(&server, "/projects/-/tasks/add-due-dates", &here(&dir));
 
@@ -2083,7 +2113,7 @@ fn it_should_carry_no_current_log_if_no_session_is_at_work() {
 fn it_should_answer_the_timeline_of_a_task() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<TimelineView>(
         &server,
@@ -2126,7 +2156,7 @@ fn it_should_answer_the_timeline_with_the_usage_of_each_session() {
         "20260101T000001Z-building.jsonl",
         "{\"type\":\"assistant\"}\n",
     );
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let (status, timeline) = get::<serde_json::Value>(
         &server,
@@ -2181,7 +2211,7 @@ fn it_should_answer_the_timeline_with_the_usage_of_each_session() {
 #[test]
 fn it_should_refuse_the_timeline_of_a_missing_task() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ApiError>(
         &server,
@@ -2193,7 +2223,7 @@ fn it_should_refuse_the_timeline_of_a_missing_task() {
         response,
         (
             404,
-            ApiError::new("not-found", "task 'add-due-dates' not found")
+            ApiError::new(ErrorCode::NotFound, "task 'add-due-dates' not found")
         )
     );
 }
@@ -2203,7 +2233,7 @@ fn it_should_send_an_event_after_a_command() {
     let dir = TestFactoryDir::new();
     ready_for_agents(&dir);
     task_repository(&dir, &[task_in(Phase::ReadyToBuild)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let mut events = listen(&server);
 
     post::<TaskView>(
@@ -2221,7 +2251,7 @@ fn it_should_say_when_a_task_starts_waiting_on_a_human() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let mut events = listen(&server);
     let expected = Task {
         phase: Phase::ReadyToBuild,
@@ -2252,7 +2282,7 @@ fn it_should_say_when_a_task_starts_waiting_on_a_human() {
 fn it_should_send_no_event_after_a_refusal() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task(), other_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let mut events = listen(&server);
 
     post::<ApiError>(
@@ -2285,7 +2315,13 @@ fn it_should_run_a_task_now() {
     let agents = Arc::new(InMemoryAgentRunner::with(vec![
         hold.then(asks_a_human(&tasks)),
     ]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     let mut events = listen(&server);
 
     let response = post::<TaskView>(
@@ -2392,7 +2428,7 @@ fn it_should_record_a_problem_if_a_cancel_that_stopped_an_agent_is_refused() {
                    them or pass --force";
     assert_eq!(
         response,
-        (409, ApiError::new("work-would-be-lost", refusal))
+        (409, ApiError::new(ErrorCode::WorkWouldBeLost, refusal))
     );
     assert!(host.stops_session(&agents.sessions()[0].log));
     assert!(server.scheduler().wait_idle(LONG));
@@ -2428,7 +2464,13 @@ fn it_should_tell_listeners_that_a_run_failed() {
         })],
     );
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     let mut events = listen(&server);
 
     post::<serde_json::Value>(
@@ -2456,7 +2498,13 @@ fn it_should_say_once_each_time_an_agent_leaves_its_task_to_a_human() {
         asks_a_human_through(&reports_to, &dir),
         asks_a_human_through(&reports_to, &dir),
     ]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     reports_to.set(server.addresses()[0]).unwrap();
     let mut events = listen(&server);
     let run = "/projects/-/tasks/add-due-dates/run";
@@ -2490,7 +2538,7 @@ fn it_should_say_once_each_time_an_agent_leaves_its_task_to_a_human() {
 fn it_should_fail_to_run_a_task_no_agent_works_on() {
     let dir = TestFactoryDir::new();
     project(&dir, &[task_in(Phase::ReadyToBuild)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -2504,7 +2552,7 @@ fn it_should_fail_to_run_a_task_no_agent_works_on() {
         (
             409,
             ApiError::new(
-                "no-agent-works",
+                ErrorCode::NoAgentWorks,
                 "no agent works in ready-to-build: there is nothing to run"
             )
         )
@@ -2516,7 +2564,7 @@ fn it_should_fail_to_plan_if_project_not_ready() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -2530,7 +2578,7 @@ fn it_should_fail_to_plan_if_project_not_ready() {
         (
             409,
             ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 format!(
                     "project 'repository' is not ready: {}",
                     without_playbooks().missing.join("; ")
@@ -2547,7 +2595,13 @@ fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[waiting(SLUG, 0)]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
 
     let response = post::<ApiError>(
         &server,
@@ -2561,7 +2615,7 @@ fn it_should_refuse_to_run_a_task_of_a_project_that_is_not_ready() {
         (
             409,
             ApiError::new(
-                "project-not-ready",
+                ErrorCode::ProjectNotReady,
                 format!(
                     "project 'repository' is not ready: {}",
                     without_playbooks().missing.join("; ")
@@ -2582,7 +2636,21 @@ fn it_should_start_an_agent_for_a_task_a_command_left_waiting_on_one() {
     });
     let tasks = project(&dir, &[approved]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
-    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let config = ServerConfig {
+        max_agents: 1,
+        ..ServerConfig::default()
+    };
+    let server = server::start(&anywhere, &config, |_| {
+        api(
+            &dir,
+            Ports {
+                agents: agents.clone(),
+                ..ports(&dir)
+            },
+        )
+    })
+    .unwrap();
     let mut events = listen(&server);
 
     post::<TaskView>(
@@ -2615,7 +2683,21 @@ fn it_should_start_the_agents_of_the_tasks_that_wait_when_it_starts() {
         hold.then(asks_a_human(&tasks)),
     ]));
 
-    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let config = ServerConfig {
+        max_agents: 1,
+        ..ServerConfig::default()
+    };
+    let server = server::start(&anywhere, &config, |_| {
+        api(
+            &dir,
+            Ports {
+                agents: agents.clone(),
+                ..ports(&dir)
+            },
+        )
+    })
+    .unwrap();
 
     hold.wait_for(1);
     hold.release(1);
@@ -2640,7 +2722,21 @@ fn it_should_carry_the_recorded_problem_in_task_views() {
     };
     project(&dir, &[nowhere]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
-    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let config = ServerConfig {
+        max_agents: 1,
+        ..ServerConfig::default()
+    };
+    let server = server::start(&anywhere, &config, |_| {
+        api(
+            &dir,
+            Ports {
+                agents: agents.clone(),
+                ..ports(&dir)
+            },
+        )
+    })
+    .unwrap();
     server.scheduler().schedule();
     assert!(server.scheduler().wait_idle(LONG));
     let problem = Some("task 'add-due-dates' has no worktree to work in".to_string());
@@ -2667,7 +2763,21 @@ fn it_should_carry_the_recorded_problem_in_a_project_s_task_list() {
     };
     project(&dir, &[nowhere]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
-    let server = serve_scheduling(api_with(&dir, &agents), 1);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let config = ServerConfig {
+        max_agents: 1,
+        ..ServerConfig::default()
+    };
+    let server = server::start(&anywhere, &config, |_| {
+        api(
+            &dir,
+            Ports {
+                agents: agents.clone(),
+                ..ports(&dir)
+            },
+        )
+    })
+    .unwrap();
     server.scheduler().schedule();
     assert!(server.scheduler().wait_idle(LONG));
     let problem = Some("task 'add-due-dates' has no worktree to work in".to_string());
@@ -2698,8 +2808,19 @@ fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
         pass_interval_secs: 1,
         ..ServerConfig::default()
     };
-    let server = serve_with(api_with(&dir, &agents), &config);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let server = server::start(&anywhere, &config, |_| {
+        api(
+            &dir,
+            Ports {
+                agents: agents.clone(),
+                ..ports(&dir)
+            },
+        )
+    })
+    .unwrap();
     // The passes the server makes as it starts are over well before this.
+    // Kept fixed: it waits for no further untimed pass, an absence.
     std::thread::sleep(Duration::from_millis(300));
 
     drop(another_run);
@@ -2712,7 +2833,7 @@ fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
 fn it_should_pause_and_resume_the_scheduler() {
     let dir = TestFactoryDir::new();
     project(&dir, &[]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let running = SchedulerView {
         max_agents: 0,
         paused: false,
@@ -2759,7 +2880,7 @@ fn it_should_pause_and_resume_the_scheduler() {
 #[test]
 fn it_should_fail_to_pause_a_project_that_does_not_exist() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -2773,7 +2894,7 @@ fn it_should_fail_to_pause_a_project_that_does_not_exist() {
         (
             404,
             ApiError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project 'api' not found; `factory projects` lists the projects the factory is set up for"
             )
         )
@@ -2784,7 +2905,7 @@ fn it_should_fail_to_pause_a_project_that_does_not_exist() {
 fn it_should_move_a_task_in_the_queue() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting("a-first", 3), waiting("b-second", 2)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<SchedulerView>(
         &server,
@@ -2814,7 +2935,7 @@ fn it_should_move_a_task_in_the_queue() {
 fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting("a-first", 3)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -2828,7 +2949,7 @@ fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
         (
             404,
             ApiError::new(
-                "not-found",
+                ErrorCode::NotFound,
                 "task 'b-second' of 'repository' is not in the queue"
             )
         )
@@ -2838,7 +2959,7 @@ fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
 #[test]
 fn it_should_fail_to_move_to_a_negative_position() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = post::<ApiError>(
         &server,
@@ -2852,7 +2973,7 @@ fn it_should_fail_to_move_to_a_negative_position() {
         (
             400,
             ApiError::new(
-                "invalid-input",
+                ErrorCode::InvalidInput,
                 "invalid body: invalid value: integer `-1`, expected usize at line 1 column 14"
             )
         )
@@ -2878,7 +2999,7 @@ async fn it_should_send_a_keep_alive_after_15_seconds_of_silence() {
 fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task(), other_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let mut events = listen_to(
         &server,
         "/projects/-/tasks/add-due-dates/events",
@@ -2900,7 +3021,7 @@ fn it_should_send_only_the_events_of_a_task_to_who_follows_it() {
 #[test]
 fn it_should_fail_to_follow_the_events_of_a_project_it_does_not_know() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = follow(&server, "/projects/nope/tasks/add-due-dates/events", &[]);
 
@@ -2909,7 +3030,7 @@ fn it_should_fail_to_follow_the_events_of_a_project_it_does_not_know() {
         (
             404,
             Ok(ApiError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project 'nope' not found; `factory projects` lists the projects the factory is set up for"
             ))
         )
@@ -2922,7 +3043,7 @@ fn it_should_fail_to_follow_the_events_of_a_task_it_does_not_know() {
     let repository = dir.paths().root().display().to_string();
     initialise_project(&dir.home(), "repository", &repository);
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = follow(&server, "/projects/repository/tasks/ghost/events", &[]);
 
@@ -2930,7 +3051,7 @@ fn it_should_fail_to_follow_the_events_of_a_task_it_does_not_know() {
         response,
         (
             404,
-            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+            Ok(ApiError::new(ErrorCode::NotFound, "task 'ghost' not found"))
         )
     );
 }
@@ -2939,7 +3060,7 @@ fn it_should_fail_to_follow_the_events_of_a_task_it_does_not_know() {
 fn it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_have() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[some_task()]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = follow(&server, "/projects/-/tasks/ghost/events", &here(&dir));
 
@@ -2947,7 +3068,7 @@ fn it_should_fail_to_follow_the_events_of_a_task_the_directory_project_does_not_
         response,
         (
             404,
-            Ok(ApiError::new("not-found", "task 'ghost' not found"))
+            Ok(ApiError::new(ErrorCode::NotFound, "task 'ghost' not found"))
         )
     );
 }
@@ -2967,7 +3088,13 @@ fn it_should_follow_the_log_of_a_session_at_work() {
         std::fs::write(&session.log, "one\n").unwrap();
         writes_the_rest(session)
     })]));
-    let server = serve(api_with(&dir, &agents));
+    let server = serve(api(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..ports(&dir)
+        },
+    ));
     post::<TaskView>(
         &server,
         "/projects/-/tasks/add-due-dates/run",
@@ -3000,7 +3127,7 @@ fn it_should_follow_a_log_whose_session_is_over_to_its_end() {
     task_repository(&dir, &[task_in(Phase::Building)]);
     log_file(&dir, "20260101T000000Z-planning.jsonl", "old\n");
     log_file(&dir, "20260102T000000Z-building.jsonl", "one\ntwo\n");
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let mut newest = stream(
         &server,
@@ -3040,7 +3167,7 @@ fn it_should_end_a_followed_log_with_an_end_event_a_browser_dispatches() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
     log_file(&dir, "20260102T000000Z-building.jsonl", "one\n");
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let mut log = stream(
         &server,
@@ -3065,7 +3192,7 @@ fn it_should_end_a_followed_log_with_an_end_event_a_browser_dispatches() {
 fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(Phase::Building)]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = get::<ApiError>(
         &server,
@@ -3077,7 +3204,10 @@ fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
         response,
         (
             404,
-            ApiError::new("log-not-found", "task 'add-due-dates' has no log to follow")
+            ApiError::new(
+                ErrorCode::LogNotFound,
+                "task 'add-due-dates' has no log to follow"
+            )
         )
     );
 }
@@ -3085,7 +3215,7 @@ fn it_should_fail_to_follow_the_log_of_a_task_that_has_none() {
 #[test]
 fn it_should_let_the_desktop_app_read_its_answers() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = from_page(&server, "GET", "/version", "tauri://localhost");
 
@@ -3095,7 +3225,7 @@ fn it_should_let_the_desktop_app_read_its_answers() {
 #[test]
 fn it_should_let_its_own_pages_read_its_answers() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let own = format!("http://{}", server.addresses()[0]);
 
     let response = from_page(&server, "GET", "/version", &own);
@@ -3110,7 +3240,8 @@ fn it_should_let_the_pages_of_a_configured_origin_read_its_answers() {
         allowed_origins: vec!["https://lab.example.ts.net/".to_string()],
         ..starting_no_agent()
     };
-    let server = serve_with(api(&dir), &config);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let server = server::start(&anywhere, &config, |_| api(&dir, ports(&dir))).unwrap();
 
     let response = from_page(&server, "GET", "/version", "https://lab.example.ts.net");
 
@@ -3123,7 +3254,7 @@ fn it_should_let_the_pages_of_a_configured_origin_read_its_answers() {
 #[test]
 fn it_should_tell_a_page_it_allows_what_it_may_send() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = ureq::request("OPTIONS", &url(&server, "/projects/-/tasks"))
         .set("Origin", "http://localhost:1420")
@@ -3154,7 +3285,7 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let request = with(ureq::post(&url(&server, "/projects/-/tasks")), &here(&dir))
         .set("Origin", "https://elsewhere.example");
@@ -3165,7 +3296,7 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
         (
             403,
             ApiError::new(
-                "origin-not-allowed",
+                ErrorCode::OriginNotAllowed,
                 "a page of 'https://elsewhere.example' may not call this server: to let it, add \
                  the origin to `allowed_origins` under `[server]` in the factory's `server.toml`"
             )
@@ -3177,9 +3308,9 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow() {
 #[test]
 fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api_does_not_have() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let refused = ApiError::new(
-        "origin-not-allowed",
+        ErrorCode::OriginNotAllowed,
         "a page of 'https://elsewhere.example' may not call this server: to let it, add \
          the origin to `allowed_origins` under `[server]` in the factory's `server.toml`",
     );
@@ -3201,7 +3332,7 @@ fn it_should_fail_to_serve_a_page_of_an_origin_it_does_not_allow_a_route_the_api
 #[test]
 fn it_should_tell_a_page_it_allows_that_the_api_has_no_route() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = answer::<ApiError>(
         at(&server, "GET", "/api/v1/bogus")
@@ -3213,7 +3344,7 @@ fn it_should_tell_a_page_it_allows_that_the_api_has_no_route() {
         response,
         (
             404,
-            ApiError::new("not-found", "the API has no route /api/v1/bogus")
+            ApiError::new(ErrorCode::NotFound, "the API has no route /api/v1/bogus")
         )
     );
 }
@@ -3221,7 +3352,7 @@ fn it_should_tell_a_page_it_allows_that_the_api_has_no_route() {
 #[test]
 fn it_should_fail_to_tell_a_page_it_does_not_allow_what_it_may_send() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = ureq::request("OPTIONS", &url(&server, "/projects/-/tasks"))
         .set("Origin", "https://elsewhere.example")
@@ -3244,7 +3375,7 @@ fn it_should_fail_to_tell_a_page_it_does_not_allow_what_it_may_send() {
 #[test]
 fn it_should_fail_to_serve_a_page_of_another_site_that_does_not_say_which() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let request = ureq::get(&url(&server, "/version")).set("Sec-Fetch-Site", "cross-site");
     let response = answer::<ApiError>(request.call());
@@ -3254,7 +3385,7 @@ fn it_should_fail_to_serve_a_page_of_another_site_that_does_not_say_which() {
         (
             403,
             ApiError::new(
-                "origin-not-allowed",
+                ErrorCode::OriginNotAllowed,
                 "a page of another site may not call this server"
             )
         )
@@ -3264,7 +3395,7 @@ fn it_should_fail_to_serve_a_page_of_another_site_that_does_not_say_which() {
 #[test]
 fn it_should_serve_a_page_of_another_site_whose_origin_it_allows() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let request = ureq::get(&url(&server, "/version"))
         .set("Sec-Fetch-Site", "cross-site")
@@ -3277,7 +3408,7 @@ fn it_should_serve_a_page_of_another_site_whose_origin_it_allows() {
 #[test]
 fn it_should_serve_what_a_browser_asks_for_the_server_s_own_pages() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let statuses: Vec<u16> = ["same-origin", "same-site", "none"]
         .into_iter()
@@ -3293,7 +3424,7 @@ fn it_should_serve_what_a_browser_asks_for_the_server_s_own_pages() {
 #[test]
 fn it_should_fail_to_answer_to_a_name_it_was_not_given() {
     let dir = TestFactoryDir::new();
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
 
     let response = raw(
         &server,
@@ -3308,7 +3439,7 @@ fn it_should_fail_to_serve_a_page_that_reached_it_by_a_name_of_its_own() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[]);
-    let server = serve(api(&dir));
+    let server = serve(api(&dir, ports(&dir)));
     let body = r#"{"description":"Add due dates"}"#;
 
     let response = raw(
@@ -3333,7 +3464,8 @@ fn it_should_answer_to_a_name_it_was_given() {
         allowed_hosts: vec!["lab".to_string()],
         ..starting_no_agent()
     };
-    let server = serve_with(api(&dir), &config);
+    let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
+    let server = server::start(&anywhere, &config, |_| api(&dir, ports(&dir))).unwrap();
 
     let (status, _) = raw::<VersionView>(
         &server,
@@ -3367,21 +3499,8 @@ fn costing(
 /// The server on a free port of this machine, until the test ends. Its
 /// scheduler starts no agent by itself: only what a test asks to run is.
 fn serve(api: Api) -> RunningServer {
-    serve_scheduling(api, 0)
-}
-
-/// The server with a scheduler that starts `max_agents` agents at once.
-fn serve_scheduling(api: Api, max_agents: usize) -> RunningServer {
-    let config = ServerConfig {
-        max_agents,
-        ..ServerConfig::default()
-    };
-    serve_with(api, &config)
-}
-
-fn serve_with(api: Api, config: &ServerConfig) -> RunningServer {
     let anywhere = ListenAddresses::new(vec!["127.0.0.1:0".parse().unwrap()], false).unwrap();
-    server::start(&anywhere, config, |_| api).unwrap()
+    server::start(&anywhere, &starting_no_agent(), |_| api).unwrap()
 }
 
 /// The server, with a scheduler that starts `max_agents` agents at once,
@@ -3408,7 +3527,7 @@ fn serve_stoppable(
             host: host.clone(),
         };
         hosted = Some((agents, host.clone()));
-        api_over(
+        api(
             dir,
             Ports {
                 agents: Arc::new(stoppable),
@@ -3443,7 +3562,7 @@ fn starting_no_agent() -> ServerConfig {
 
 fn name_not_allowed(name: &str) -> ApiError {
     ApiError::new(
-        "host-not-allowed",
+        ErrorCode::HostNotAllowed,
         format!(
             "this server does not answer to the name '{name}': reach it by its IP address, or \
              add the name to `allowed_hosts` under `[server]` in the factory's `server.toml` on \
@@ -3472,13 +3591,8 @@ fn from_page(
     )
 }
 
-/// The factory of the repository in `dir`, with nothing outside its files:
-/// no worktree, no pull request, and every check passes.
-fn api(dir: &TestFactoryDir) -> Api {
-    api_over(dir, ports(dir))
-}
-
-fn api_over(dir: &TestFactoryDir, ports: Ports) -> Api {
+/// The factory of the repository in `dir`, over `ports`.
+fn api(dir: &TestFactoryDir, ports: Ports) -> Api {
     Api::over(Arc::new(TestWiring::new(
         dir.home(),
         dir.paths().root(),
@@ -3495,6 +3609,8 @@ fn outside(home: &Path) -> Api {
     )))
 }
 
+/// Nothing outside the factory's files: no worktree, no pull request, and
+/// every check passes.
 fn ports(dir: &TestFactoryDir) -> Ports {
     Ports::fake(clock(), dir.playbooks_dir())
 }
@@ -3708,17 +3824,6 @@ fn lines(stream: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> V
         .collect()
 }
 
-/// The factory of the repository in `dir`, whose agents are `agents`.
-fn api_with(dir: &TestFactoryDir, agents: &Arc<InMemoryAgentRunner>) -> Api {
-    api_over(
-        dir,
-        Ports {
-            agents: agents.clone(),
-            ..ports(dir)
-        },
-    )
-}
-
 /// An agent that tells the server its task needs a human, as a real one
 /// does with `factory report`, and ends.
 fn asks_a_human_through(server: &Arc<OnceLock<SocketAddr>>, dir: &TestFactoryDir) -> AgentScript {
@@ -3758,23 +3863,16 @@ fn heard(events: &mut BufReader<Box<dyn Read + Send + Sync>>, count: usize) -> V
 
 /// Waits until the title agent was asked `count` prompts.
 fn asked(agent: &InMemoryAppAgent, count: usize) {
-    let waited = std::time::Instant::now();
-    while agent.prompts().len() < count {
-        assert!(
-            waited.elapsed() < Duration::from_secs(10),
-            "the title agent was not asked"
-        );
-        std::thread::yield_now();
-    }
+    assert!(
+        eventually(LONG, || agent.prompts().len() >= count),
+        "the title agent was not asked"
+    );
 }
 
 /// Waits until the repository holds the tasks given, or gives up and lets
 /// the test's assertion say what it holds.
 fn stored(tasks: &dyn TaskRepository, expected: &[Task]) {
-    let waited = std::time::Instant::now();
-    while tasks.list().unwrap() != expected && waited.elapsed() < Duration::from_secs(10) {
-        std::thread::yield_now();
-    }
+    eventually(LONG, || tasks.list().unwrap() == expected);
 }
 
 fn numbered(task: Task, number: u32) -> Task {

@@ -10,13 +10,12 @@ use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::task::phase::Phase;
+use factory_core::domain::task::waiting_for::WaitingFor;
 use factory_core::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use factory_core::views::task_view::{TaskListView, TaskView};
 
 use crate::events::{Event, EventBus, EventKind};
 use crate::scheduler::TaskKey;
-
-const HUMAN: &str = "human";
 
 /// The factory as the server runs it: the core's API, telling every
 /// listener what each command changed.
@@ -54,7 +53,7 @@ impl Factory {
             Command::Init => ProjectSelector::directory(&project.directory),
             _ => project.clone(),
         };
-        let titled_again = matches!(command, Command::Add { .. } | Command::Edit { .. });
+        let titled_again = command.retitles();
         let named = command.task().map(String::from);
         let waited_on = named
             .as_deref()
@@ -274,7 +273,7 @@ impl Factory {
             return;
         };
         let (shown, waits_on) = shown_task(reply);
-        let waited_on_other = waited_on.is_some_and(|before| before != HUMAN);
+        let waited_on_other = waited_on.is_some_and(|before| before != WaitingFor::Human.as_str());
         let task = named.or(shown);
         self.events.publish(Event {
             project: project.clone(),
@@ -284,10 +283,10 @@ impl Factory {
         let Some(task) = task else {
             return;
         };
-        if waited_on_other || waits_on.is_some_and(|now| now != HUMAN) {
+        if waited_on_other || waits_on.is_some_and(|now| now != WaitingFor::Human.as_str()) {
             self.events.wait_on_human_ended(&project, &task);
         }
-        if waited_on_other && waits_on == Some(HUMAN) {
+        if waited_on_other && waits_on == Some(WaitingFor::Human.as_str()) {
             self.events.publish_wait_on_human(&project, &task);
         }
     }

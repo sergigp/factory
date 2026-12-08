@@ -21,7 +21,9 @@ mod tests {
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::pull_request::pull_request::PullRequest;
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::views::gate_view::GateCheckView;
+    use factory_core::views::next_step_view::next_step_commands;
     use factory_core::wiring::Ports;
 
     use factory_core::domain::task::outcome::Outcome;
@@ -689,7 +691,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "no-outcome-reported",
+                ErrorCode::NoOutcomeReported,
                 "no outcome reported in building; run `factory report` first"
             ))
         );
@@ -715,7 +717,10 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("blocked", "task is blocked: plan gap"))
+            Err(CliError::new(
+                ErrorCode::Blocked,
+                "task is blocked: plan gap"
+            ))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting]);
     }
@@ -732,7 +737,10 @@ mod tests {
 
         assert_eq!(
             run(&client, SLUG.to_string()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 
@@ -768,7 +776,7 @@ mod tests {
             blocked: task.blocked.clone(),
             waits_on: task.waits_on().to_string(),
             checks,
-            next_steps: task.next_steps(),
+            next_steps: next_step_commands(&task.next_steps()),
         }
     }
 

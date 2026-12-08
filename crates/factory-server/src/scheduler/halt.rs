@@ -1,20 +1,18 @@
-use factory_core::api::error::ApiError;
+use std::path::{Path, PathBuf};
 
-use super::{Scheduler, TaskKey, nowhere};
-
-const REFUSED_CANCEL: &str = "the agent was stopped for a cancel that was refused";
+use super::{Scheduler, TaskKey};
 
 /// A task held out of the scheduler while it is cancelled; let go when
 /// dropped.
 pub struct Halt {
     scheduler: Scheduler,
     key: TaskKey,
-    /// Whether a session at work was stopped.
-    stopped: bool,
+    /// The log of the session at work that was stopped, if there was one.
+    stopped: Option<PathBuf>,
 }
 
 impl Halt {
-    pub(super) fn new(scheduler: Scheduler, key: TaskKey, stopped: bool) -> Self {
+    pub(super) fn new(scheduler: Scheduler, key: TaskKey, stopped: Option<PathBuf>) -> Self {
         Self {
             scheduler,
             key,
@@ -22,15 +20,9 @@ impl Halt {
         }
     }
 
-    /// The cancel was refused: a task whose agent was stopped gets the
-    /// problem "<REFUSED_CANCEL>: <error message>", so it is not started
-    /// again behind the human's back; one whose agent was not, nothing.
-    pub fn refused(self, error: &ApiError) {
-        if self.stopped {
-            let project = nowhere().named(&self.key.project);
-            let problem = format!("{REFUSED_CANCEL}: {}", error.message);
-            self.scheduler.record_problem(&project, &self.key, problem);
-        }
+    /// The log of the session at work the halt stopped, if it stopped one.
+    pub fn stopped(&self) -> Option<&Path> {
+        self.stopped.as_deref()
     }
 }
 

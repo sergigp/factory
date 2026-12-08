@@ -20,6 +20,7 @@ mod tests {
     use factory_core::domain::pull_request::pull_request_state::PullRequestState;
     use factory_core::domain::pull_request::pull_request_status::PullRequestStatus;
     use factory_core::domain::pull_request::review_state::ReviewState;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::worktree::worktree::Worktree;
@@ -149,7 +150,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "work-would-be-lost",
+                ErrorCode::WorkWouldBeLost,
                 "the task's worktree has 3 uncommitted file(s) that would be lost; commit them \
                  or pass --force"
             ))
@@ -303,7 +304,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "internal",
+                ErrorCode::Internal,
                 "cannot remove a locked working tree"
             ))
         );
@@ -341,7 +342,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("internal", "HTTP 502: Bad Gateway"))
+            Err(CliError::new(ErrorCode::Internal, "HTTP 502: Bad Gateway"))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(
@@ -416,7 +417,7 @@ mod tests {
 
         assert_eq!(
             response,
-            Err(CliError::new("internal", "HTTP 502: Bad Gateway"))
+            Err(CliError::new(ErrorCode::Internal, "HTTP 502: Bad Gateway"))
         );
         assert_eq!(tasks.list().unwrap(), vec![task_in(Phase::Review)]);
         assert_eq!(worktrees.list(), vec![worktree()]);
@@ -433,7 +434,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot cancel a task in closed"
             ))
         );

@@ -1,20 +1,19 @@
 use crate::domain::gate::check::Check;
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::task::task_slug::TaskSlug;
-use crate::domain::worktree::worktree::MISSING_WORKTREE;
 use crate::infrastructure::shared::factory_paths::FactoryPaths;
 use crate::infrastructure::shared::process;
 
 const DETAIL_LINES: usize = 30;
 
 pub trait CheckRunner: Send + Sync {
-    /// Runs a check in the task's worktree and says whether it passed. A
-    /// check whose worktree is missing fails without being run.
-    fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck>;
+    /// Runs a check in the task's worktree and says whether it passed.
+    /// None, without running it, if the worktree is missing.
+    fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<Option<GateCheck>>;
 }
 
 /// Runs each check through `sh -c`; the exit status decides. A check whose
-/// worktree is gone fails without being run.
+/// worktree is gone is not run.
 pub struct ShellCheckRunner {
     paths: FactoryPaths,
 }
@@ -26,17 +25,17 @@ impl ShellCheckRunner {
 }
 
 impl CheckRunner for ShellCheckRunner {
-    fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck> {
+    fn run(&self, slug: &TaskSlug, check: &Check) -> anyhow::Result<Option<GateCheck>> {
         let worktree = self.paths.worktree(slug);
         if !worktree.exists() {
-            return Ok(GateCheck::fail(&check.name, MISSING_WORKTREE));
+            return Ok(None);
         }
         let output = process::run("sh", &["-c", &check.command], &worktree)?;
-        Ok(if output.success {
+        Ok(Some(if output.success {
             GateCheck::pass(&check.name, check.command.as_str())
         } else {
             GateCheck::fail(&check.name, detail(check, &output.tail(DETAIL_LINES)))
-        })
+        }))
     }
 }
 
@@ -78,13 +77,13 @@ impl FakeCheckRunner {
 
 #[cfg(any(test, feature = "test-support"))]
 impl CheckRunner for FakeCheckRunner {
-    fn run(&self, _slug: &TaskSlug, check: &Check) -> anyhow::Result<GateCheck> {
+    fn run(&self, _slug: &TaskSlug, check: &Check) -> anyhow::Result<Option<GateCheck>> {
         self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Ok(if self.failing.contains(&check.name) {
+        Ok(Some(if self.failing.contains(&check.name) {
             GateCheck::fail(&check.name, format!("`{}` failed", check.command))
         } else {
             GateCheck::pass(&check.name, check.command.as_str())
-        })
+        }))
     }
 }
 
@@ -101,7 +100,7 @@ mod tests {
 
         assert_eq!(
             runner.run(&slug, &Check::new("build", "true")).unwrap(),
-            GateCheck::pass("build", "true")
+            Some(GateCheck::pass("build", "true"))
         );
     }
 
@@ -115,7 +114,10 @@ mod tests {
             runner
                 .run(&slug, &Check::new("test", "echo one; echo two >&2; exit 3"))
                 .unwrap(),
-            GateCheck::fail("test", "`echo one; echo two >&2; exit 3` failed:\none\ntwo")
+            Some(GateCheck::fail(
+                "test",
+                "`echo one; echo two >&2; exit 3` failed:\none\ntwo"
+            ))
         );
     }
 
@@ -130,12 +132,12 @@ mod tests {
             runner
                 .run(&slug, &Check::new("lint", "test -f marker"))
                 .unwrap(),
-            GateCheck::pass("lint", "test -f marker")
+            Some(GateCheck::pass("lint", "test -f marker"))
         );
     }
 
     #[test]
-    fn it_should_fail_a_check_without_running_it_if_the_worktree_is_missing() {
+    fn it_should_not_run_a_check_if_the_worktree_is_missing() {
         let dir = TestFactoryDir::new();
         let slug = TaskSlug::new("add-due-dates").unwrap();
         let runner = ShellCheckRunner::new(dir.paths());
@@ -144,7 +146,7 @@ mod tests {
             runner
                 .run(&slug, &Check::new("build", "mkdir -p ../add-due-dates"))
                 .unwrap(),
-            GateCheck::fail("build", "the task's worktree is missing")
+            None
         );
         assert!(!dir.paths().worktree(&slug).exists());
     }

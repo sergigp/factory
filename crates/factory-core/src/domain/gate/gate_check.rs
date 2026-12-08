@@ -1,3 +1,5 @@
+use crate::domain::worktree::worktree::MISSING_WORKTREE;
+
 /// The result of one objective check: it passes or it fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GateCheck {
@@ -21,5 +23,10 @@ impl GateCheck {
             passed: false,
             detail: detail.into(),
         }
+    }
+
+    /// A check that could not run: the task's worktree is gone.
+    pub fn worktree_missing(name: &str) -> Self {
+        Self::fail(name, MISSING_WORKTREE)
     }
 }

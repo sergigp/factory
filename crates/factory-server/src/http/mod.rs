@@ -39,7 +39,6 @@ use crate::events::EventBus;
 use crate::factory::Factory;
 use crate::scheduler::Scheduler;
 use crate::{API_ROOT, ELSEWHERE};
-use dto::RequestQuery;
 use error::HttpError;
 use hosts::AllowedHosts;
 use origins::AllowedOrigins;
@@ -144,6 +143,7 @@ pub fn router(
             &format!("{task}/attachments/{{name}}"),
             get(attachments::show).delete(attachments::detach),
         )
+        .route(&format!("{task}/advance"), post(tasks::advance))
         .route(&format!("{task}/{{verb}}"), post(tasks::act))
         .method_not_allowed_fallback(no_method)
         .with_state(ApiServices {
@@ -159,17 +159,19 @@ pub fn router(
 }
 
 /// The project a request is about: the one its route names, or, when the
-/// route has `-` in its place, the one the query names, or else the one of
-/// the directory the caller works in. A name is never taken for "no
-/// project": only its absence is.
-fn selector(project: String, query: &RequestQuery) -> Result<ProjectSelector, HttpError> {
-    let directory = query
-        .directory
-        .clone()
+/// route has `-` in its place, the one the query names (`named`), or else
+/// the one of the `directory` the caller works in. A name is never taken
+/// for "no project": only its absence is.
+fn selector(
+    project: String,
+    named: Option<String>,
+    directory: Option<PathBuf>,
+) -> Result<ProjectSelector, HttpError> {
+    let directory = directory
         .map(|directory| absolute("directory", directory))
         .transpose()?;
     let named = match project.as_str() {
-        ELSEWHERE => query.project.clone(),
+        ELSEWHERE => named,
         _ => Some(project),
     };
     match (named, directory) {
@@ -183,9 +185,9 @@ fn selector(project: String, query: &RequestQuery) -> Result<ProjectSelector, Ht
 
 /// The task a request is about: the one its route names, or, when the
 /// route has `-` in its place, the one the query names.
-fn task_named(task: String, query: &RequestQuery) -> String {
-    match (task.as_str(), &query.task) {
-        (ELSEWHERE, Some(named)) => named.clone(),
+fn task_named(task: String, named: Option<String>) -> String {
+    match (task.as_str(), named) {
+        (ELSEWHERE, Some(named)) => named,
         _ => task,
     }
 }

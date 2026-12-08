@@ -8,6 +8,7 @@ use super::ending::Ending;
 use super::errors::TaskError;
 use super::history_details::HistoryDetails;
 use super::history_entry::HistoryEntry;
+use super::next_step::NextStep;
 use super::outcome::Outcome;
 use super::phase::Phase;
 use super::phase_clock::PhaseClock;
@@ -25,7 +26,10 @@ use super::task_number::TaskNumber;
 use super::task_slug::TaskSlug;
 use super::task_title::TaskTitle;
 use super::task_usage::TaskUsage;
+use super::waiting_for::WaitingFor;
 use super::waiting_on::WaitingOn;
+use crate::domain::finding::finding::Finding;
+use crate::domain::finding::finding_id::FindingId;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::pull_request::merge_method::MergeMethod;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -542,7 +546,7 @@ impl Task {
 
     /// Whether the next move is the factory's watch of the pull request.
     pub fn waits_on_pull_request(&self) -> bool {
-        self.waits_on() == "pull-request"
+        self.waits_on() == WaitingFor::PullRequest
     }
 
     /// Ok when a run has something to do: an agent's work, or a pull
@@ -587,7 +591,7 @@ impl Task {
     /// Whether the next move is a human's: a decision, an answer, or the
     /// approval of a pull request on a human route.
     pub fn waits_on_human(&self) -> bool {
-        self.blocked.is_some()
+        self.is_blocked()
             || matches!(self.phase, Phase::Backlog | Phase::ReadyToBuild)
             || (self.phase == Phase::Review && self.waiting_for == Some(ReviewWait::Approval))
     }
@@ -595,19 +599,19 @@ impl Task {
     /// Who makes the next move: a human answering or deciding, an agent
     /// doing the phase's work, the factory watching the pull request, or
     /// nobody once the task is over.
-    pub fn waits_on(&self) -> &'static str {
+    pub fn waits_on(&self) -> WaitingFor {
         match self.phase {
-            phase if phase.is_terminal() => "nobody",
-            _ if self.waits_on_human() => "human",
-            Phase::Review | Phase::Merging => "pull-request",
-            _ => "agent",
+            phase if phase.is_terminal() => WaitingFor::Nobody,
+            _ if self.waits_on_human() => WaitingFor::Human,
+            Phase::Review | Phase::Merging => WaitingFor::PullRequest,
+            _ => WaitingFor::Agent,
         }
     }
 
     /// Whether the next move is an agent's: the phase has work to do and
     /// nothing waits on a human.
     pub fn waits_on_agent(&self) -> bool {
-        self.waits_on() == "agent"
+        self.waits_on() == WaitingFor::Agent
     }
 
     /// The time of the latest `agent started` history entry.
@@ -698,7 +702,7 @@ impl Task {
     /// Ok while the task waits on a human; else `IllegalMove { action:
     /// "attach images to", phase }`.
     pub fn ensure_attachable(&self) -> Result<(), TaskError> {
-        if self.waits_on() == "human" {
+        if self.waits_on() == WaitingFor::Human {
             Ok(())
         } else {
             Err(TaskError::IllegalMove {
@@ -706,6 +710,11 @@ impl Task {
                 phase: self.phase,
             })
         }
+    }
+
+    /// Whether the task waits on a human's answer.
+    pub fn is_blocked(&self) -> bool {
+        self.blocked.is_some()
     }
 
     pub fn ensure_blocked(&self) -> Result<(), TaskError> {
@@ -717,57 +726,87 @@ impl Task {
 
     /// Whether `advance` needs the phase's gate checked first.
     pub fn requires_gate(&self) -> bool {
-        self.blocked.is_none()
+        !self.is_blocked()
             && self
                 .reported
                 .as_ref()
                 .is_some_and(|report| report.outcome.requires_gate())
     }
 
-    /// The commands that are legal for this task right now: a human's, or
-    /// in a phase where an agent works, the ones the agent ends with.
-    /// Nothing starts the agent by hand: the server does, by itself.
-    pub fn next_steps(&self) -> Vec<String> {
-        let slug = &self.slug;
+    /// The steps that are legal for this task right now: a human's, or in
+    /// a phase where an agent works, the ones the agent ends with. Nothing
+    /// starts the agent by hand: the server does, by itself.
+    pub fn next_steps(&self) -> Vec<NextStep> {
+        let slug = self.slug.clone();
         match (&self.blocked, self.phase, &self.reported) {
             (_, phase, _) if phase.is_terminal() => vec![],
-            (Some(_), _, _) => vec![format!("factory answer {slug}")],
-            (None, Phase::Backlog, _) => vec![format!("factory plan {slug}")],
+            (Some(_), _, _) => vec![NextStep::Answer(slug)],
+            (None, Phase::Backlog, _) => vec![NextStep::Plan(slug)],
             (None, Phase::Review, _) => self.review_steps(),
             (None, Phase::Merging, _) => vec![],
-            (None, Phase::ReadyToBuild, _) => vec![
-                format!("factory build {slug}"),
-                format!("factory feedback {slug} \"<text>\""),
-            ],
-            (None, _, Some(_)) => vec![format!("factory advance {slug}")],
+            (None, Phase::ReadyToBuild, _) => {
+                vec![NextStep::Build(slug.clone()), NextStep::Feedback(slug)]
+            }
+            (None, _, Some(_)) => vec![NextStep::Advance(slug)],
             (None, phase, None) => {
-                let comment = (phase == Phase::Revise).then(|| {
-                    format!(
-                        "factory comment {slug} <comment-id> \
-                         <done|question|follow-up|finding> --note \"<one line>\""
-                    )
-                });
-                let reports = reportable_outcomes(phase)
-                    .into_iter()
-                    .map(|outcome| report_command(slug, phase, outcome));
+                let comment = (phase == Phase::Revise).then(|| NextStep::Comment(slug.clone()));
+                let reports =
+                    reportable_outcomes(phase)
+                        .into_iter()
+                        .map(|outcome| NextStep::Report {
+                            slug: slug.clone(),
+                            phase,
+                            outcome,
+                        });
                 comment.into_iter().chain(reports).collect()
             }
         }
     }
 
+    /// Whether the task is blocked in verification, where findings may
+    /// wait for a human's decision.
+    pub fn awaits_finding_decisions(&self) -> bool {
+        self.is_blocked() && self.phase == Phase::Verification
+    }
+
+    /// The answer that resumes a task blocked in verification because
+    /// findings wait for a decision: it names each of them. None for any
+    /// other task, or once none waits.
+    pub fn decision_step(&self, findings: &[Finding]) -> Option<NextStep> {
+        if !self.awaits_finding_decisions() {
+            return None;
+        }
+        let waiting: Vec<FindingId> = findings
+            .iter()
+            .filter(|finding| finding.awaits_decision())
+            .map(|finding| finding.id)
+            .collect();
+        (!waiting.is_empty()).then(|| NextStep::DecideFindings {
+            slug: self.slug.clone(),
+            findings: waiting,
+        })
+    }
+
     /// In review a person approves a human route, or changes the route.
-    fn review_steps(&self) -> Vec<String> {
-        let slug = &self.slug;
+    fn review_steps(&self) -> Vec<NextStep> {
+        let slug = self.slug.clone();
         match self.route.as_ref().map(|route| route.kind) {
             Some(RouteKind::Human) => vec![
-                format!("factory approve {slug}"),
-                format!("factory route {slug} auto"),
+                NextStep::Approve(slug.clone()),
+                NextStep::Route {
+                    slug,
+                    kind: RouteKind::Auto,
+                },
             ],
-            Some(RouteKind::Auto) | None => vec![format!("factory route {slug} human")],
+            Some(RouteKind::Auto) | None => vec![NextStep::Route {
+                slug,
+                kind: RouteKind::Human,
+            }],
         }
     }
 
-    fn ensure_phase(&self, phase: Phase, action: &'static str) -> Result<(), TaskError> {
+    /// Ok in `phase`; else `IllegalMove { action, phase }`.
+    pub fn ensure_phase(&self, phase: Phase, action: &'static str) -> Result<(), TaskError> {
         if self.phase == phase {
             Ok(())
         } else {
@@ -778,7 +817,8 @@ impl Task {
         }
     }
 
-    fn ensure_not_waiting(&self) -> Result<(), TaskError> {
+    /// Ok unless blocked; else `Blocked(<reason>)`.
+    pub fn ensure_not_waiting(&self) -> Result<(), TaskError> {
         match &self.blocked {
             Some(reason) => Err(TaskError::Blocked(reason.clone())),
             None => Ok(()),
@@ -1009,19 +1049,6 @@ fn reportable_outcomes(phase: Phase) -> Vec<Outcome> {
             _ => phase.after(*outcome).is_some(),
         })
         .collect()
-}
-
-/// The whole command an agent types to report an outcome: a phase that
-/// reports risk asks for the complexity with its `done`.
-fn report_command(slug: &TaskSlug, phase: Phase, outcome: Outcome) -> String {
-    let flags = match outcome {
-        _ if outcome.requires_reason() => " --reason \"<why>\"",
-        Outcome::Done if phase.reports_risk() => {
-            " --complexity <low|medium|high> --complexity-reason \"<why>\""
-        }
-        _ => "",
-    };
-    format!("factory report {slug} {outcome}{flags}")
 }
 
 #[cfg(test)]

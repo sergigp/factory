@@ -1,21 +1,30 @@
 use axum::Json;
 use axum::extract::State;
 use factory_core::api::command::{Command, RiskInput};
+use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
-use factory_core::views::task_view::TaskView;
+use factory_core::api::reply::Reply;
+use factory_core::views::advance_view::AdvanceView;
+use factory_core::views::gate_view::GateView;
+use factory_core::views::history_view::HistoryView;
+use factory_core::views::instructions_view::InstructionsView;
+use factory_core::views::plan_view::PlanView;
+use factory_core::views::remove_view::RemoveView;
+use factory_core::views::task_view::{TaskListView, TaskView};
+use factory_core::views::timeline_view::TimelineView;
 
 use super::blocking::run_blocking;
 use super::dto::{
     AddRequest, AnswerRequest, CancelRequest, EditRequest, FeedbackRequest, ReportRequest,
-    RequestQuery, RouteRequest,
+    RouteRequest, TaskListQuery, TaskQuery,
 };
 use super::error::HttpError;
 use super::extract::{Body, OnTask, Params, RawBody, Segments, parse};
-use super::reply::{Answer, ask, change};
+use super::reply::{ask, change, expected};
 use super::{selector, task_named};
 use crate::factory::Factory;
-use crate::scheduler::{Scheduler, TaskKey};
+use crate::scheduler::Scheduler;
 
 /// `GET /projects/{p}/tasks`, each task with the problem the scheduler
 /// recorded for it.
@@ -23,11 +32,11 @@ pub async fn list(
     State(factory): State<Factory>,
     State(scheduler): State<Scheduler>,
     Segments(project): Segments<String>,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
+    Params(params): Params<TaskListQuery>,
+) -> Result<Json<TaskListView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
     let query = Query::List {
-        waiting: query.waiting,
+        waiting: params.waiting,
     };
     ask_with_server_fields(factory, scheduler, project, query).await
 }
@@ -36,10 +45,10 @@ pub async fn list(
 pub async fn add(
     State(factory): State<Factory>,
     Segments(project): Segments<String>,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     Body(request): Body<AddRequest>,
-) -> Answer {
-    let project = selector(project, &query)?;
+) -> Result<Json<TaskView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
     let command = Command::Add {
         description: request.description,
         slug: request.slug,
@@ -53,10 +62,10 @@ pub async fn status(
     State(factory): State<Factory>,
     State(scheduler): State<Scheduler>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<TaskView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     ask_with_server_fields(factory, scheduler, project, Query::Status { task }).await
 }
 
@@ -64,10 +73,10 @@ pub async fn status(
 pub async fn remove(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<RemoveView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     change(factory, project, Command::Remove { task }).await
 }
 
@@ -75,10 +84,10 @@ pub async fn remove(
 pub async fn history(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<HistoryView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     ask(factory, project, Query::History { task }).await
 }
 
@@ -86,10 +95,10 @@ pub async fn history(
 pub async fn timeline(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<TimelineView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     ask(factory, project, Query::Timeline { task }).await
 }
 
@@ -97,10 +106,10 @@ pub async fn timeline(
 pub async fn gate(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<GateView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     ask(factory, project, Query::Gate { task }).await
 }
 
@@ -108,10 +117,10 @@ pub async fn gate(
 pub async fn instructions(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<InstructionsView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     ask(factory, project, Query::Instructions { task }).await
 }
 
@@ -119,10 +128,10 @@ pub async fn instructions(
 pub async fn plan(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<PlanView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     ask(factory, project, Query::Plan { task }).await
 }
 
@@ -131,10 +140,10 @@ pub async fn plan(
 pub async fn start_planning(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<TaskView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     change(factory, project, Command::Plan { task }).await
 }
 
@@ -145,59 +154,59 @@ pub async fn start_planning(
 pub async fn run(
     State(scheduler): State<Scheduler>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     RawBody(_): RawBody,
 ) -> Result<Json<TaskView>, HttpError> {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     run_blocking(move || scheduler.run(&project, task))
         .await
         .map(Json)
 }
 
-/// `POST …/cancel`: stops the agent at work on the task, if the scheduler
-/// runs one, then cancels it. No run starts for the task until the cancel
-/// answers; a refused cancel that stopped an agent leaves the task a
-/// problem, so it is not started again at once.
+/// `POST …/cancel`: cancels the task, stopping first the agent the
+/// scheduler runs on it, if any.
 pub async fn cancel(
     State(factory): State<Factory>,
-    State(scheduler): State<Scheduler>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     RawBody(body): RawBody,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+) -> Result<Json<TaskView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     let request: CancelRequest = parse(&body)?;
-    run_blocking(move || {
-        let key = TaskKey {
-            project: factory.project_name(&project)?,
-            task: task.clone(),
-        };
-        let halt = scheduler.halt(&key);
-        let command = Command::Cancel {
-            task,
-            force: request.force,
-        };
-        factory
-            .execute(&project, command)
-            .inspect_err(|error| halt.refused(error))
-    })
-    .await
-    .map(Json)
+    let command = Command::Cancel {
+        task,
+        force: request.force,
+    };
+    change(factory, project, command).await
 }
 
-/// `POST …/{verb}`: build, feedback, answer, edit, close, report or advance
-/// (`run` and `cancel` have routes of their own). An `advance` that leaves the task where it was is still an
-/// answer: its view says so.
+/// `POST …/advance`. An advance that leaves the task where it was is still
+/// an answer: its view says so. The verb takes nothing, but a body a client
+/// sent with it is read.
+pub async fn advance(
+    State(factory): State<Factory>,
+    Segments((project, task)): OnTask,
+    Params(params): Params<TaskQuery>,
+    RawBody(_): RawBody,
+) -> Result<Json<AdvanceView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
+    change(factory, project, Command::Advance { task }).await
+}
+
+/// `POST …/{verb}`: build, feedback, answer, edit, close, report, route,
+/// approve or watch, each answered with the task (`run`, `cancel` and
+/// `advance` have routes of their own).
 pub async fn act(
     State(factory): State<Factory>,
     Segments((project, task, verb)): Segments<(String, String, String)>,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     RawBody(body): RawBody,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+) -> Result<Json<TaskView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     let command = command(&verb, task, &body)?;
     change(factory, project, command).await
 }
@@ -206,7 +215,6 @@ fn command(verb: &str, task: String, body: &[u8]) -> Result<Command, HttpError> 
     Ok(match verb {
         "build" => Command::Build { task },
         "close" => Command::Close { task },
-        "advance" => Command::Advance { task },
         "feedback" => {
             let request: FeedbackRequest = parse(body)?;
             Command::Feedback {
@@ -260,17 +268,20 @@ fn command(verb: &str, task: String, body: &[u8]) -> Result<Command, HttpError> 
 
 /// A query whose task views carry the problems the scheduler recorded and
 /// whether their title is being made.
-async fn ask_with_server_fields(
+async fn ask_with_server_fields<V>(
     factory: Factory,
     scheduler: Scheduler,
     project: ProjectSelector,
     query: Query,
-) -> Answer {
+) -> Result<Json<V>, HttpError>
+where
+    V: TryFrom<Reply, Error = ApiError> + Send + 'static,
+{
     run_blocking(move || {
         let reply = factory.query(&project, query)?;
         let name = factory.project_name(&project)?;
         let reply = scheduler.with_problems(&name, reply);
-        Ok(factory.with_title_pending(&name, reply))
+        expected(factory.with_title_pending(&name, reply))
     })
     .await
     .map(Json)

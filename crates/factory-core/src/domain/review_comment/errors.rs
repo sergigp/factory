@@ -1,16 +1,17 @@
 use super::comment_id::CommentId;
 use crate::domain::finding::errors::FindingError;
 use crate::domain::question::errors::QuestionError;
-use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::{Coded, ValidationError};
 use crate::domain::task::errors::TaskError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommentError {
     #[error("comment '{0}' not found")]
     NotFound(CommentId),
-    #[error("a question outcome needs --question <id>")]
+    #[error("a question outcome needs the id of the question")]
     MissingQuestion,
-    #[error("a finding outcome needs --finding <id>")]
+    #[error("a finding outcome needs the id of the finding")]
     MissingFinding,
     #[error(transparent)]
     Validation(#[from] ValidationError),
@@ -24,16 +25,16 @@ pub enum CommentError {
     Infrastructure(#[from] anyhow::Error),
 }
 
-impl ErrorCode for CommentError {
-    fn code(&self) -> &'static str {
+impl Coded for CommentError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::NotFound(_) => "comment-not-found",
-            Self::MissingQuestion | Self::MissingFinding => "invalid-input",
+            Self::NotFound(_) => ErrorCode::CommentNotFound,
+            Self::MissingQuestion | Self::MissingFinding => ErrorCode::InvalidInput,
             Self::Validation(cause) => cause.code(),
             Self::Question(cause) => cause.code(),
             Self::Finding(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
-            Self::Infrastructure(_) => INTERNAL,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }

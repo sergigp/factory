@@ -1,10 +1,13 @@
+use axum::Json;
 use axum::extract::State;
 use factory_core::api::command::{Command, FindingInput};
 use factory_core::api::query::Query;
+use factory_core::views::finding_view::{FindingListView, FindingView};
 
-use super::dto::{FixedRequest, RequestQuery};
+use super::dto::{FixedRequest, TaskQuery};
+use super::error::HttpError;
 use super::extract::{Body, OnTask, Params, Segments};
-use super::reply::{Answer, ask, change};
+use super::reply::{ask, change};
 use super::{selector, task_named};
 use crate::factory::Factory;
 
@@ -12,10 +15,10 @@ use crate::factory::Factory;
 pub async fn list(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+    Params(params): Params<TaskQuery>,
+) -> Result<Json<FindingListView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     let query = Query::FindingList {
         task,
         markdown: false,
@@ -27,11 +30,11 @@ pub async fn list(
 pub async fn record(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     Body(finding): Body<FindingInput>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+) -> Result<Json<FindingView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     change(factory, project, Command::FindingAdd { task, finding }).await
 }
 
@@ -39,11 +42,11 @@ pub async fn record(
 pub async fn fix(
     State(factory): State<Factory>,
     Segments((project, task)): OnTask,
-    Params(query): Params<RequestQuery>,
+    Params(params): Params<TaskQuery>,
     Body(request): Body<FixedRequest>,
-) -> Answer {
-    let project = selector(project, &query)?;
-    let task = task_named(task, &query);
+) -> Result<Json<FindingListView>, HttpError> {
+    let project = selector(project, params.project, params.directory)?;
+    let task = task_named(task, params.task);
     let command = Command::FindingFixed {
         task,
         ids: request.ids,

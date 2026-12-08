@@ -10,6 +10,7 @@ pub fn run(client: &Client, task: String, markdown: bool) -> Result<FindingListV
 #[cfg(test)]
 mod tests {
     use super::*;
+    use factory_core::domain::shared::error_code::ErrorCode;
 
     use crate::cli::test_support::{
         SLUG, client, finding, finding_repository, task_in, task_repository,
@@ -127,7 +128,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string(), false),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 

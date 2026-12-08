@@ -11,6 +11,7 @@ pub fn run(client: &Client, task: String) -> Result<RemoveView, CliError> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{SLUG, client, some_task, task_in, task_repository};
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
     use factory_core::domain::task::task_slug::TaskSlug;
@@ -63,7 +64,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "illegal-move",
+                ErrorCode::IllegalMove,
                 "cannot remove a task in building"
             ))
         );
@@ -76,7 +77,10 @@ mod tests {
 
         assert_eq!(
             run(&client(&dir), SLUG.to_string()),
-            Err(CliError::new("not-found", "task 'add-due-dates' not found"))
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "task 'add-due-dates' not found"
+            ))
         );
     }
 }

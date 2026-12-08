@@ -5,7 +5,7 @@ use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
-use factory_core::domain::shared::errors::INTERNAL;
+use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::views::scheduler_view::SchedulerView;
 use factory_core::views::task_view::TaskView;
 
@@ -26,23 +26,23 @@ impl InProcessTransport {
 
 impl Transport for InProcessTransport {
     fn execute(&self, project: &ProjectSelector, command: Command) -> Result<Reply, CliError> {
-        self.api.execute(project, command)
+        Ok(self.api.execute(project, command)?)
     }
 
     fn query(&self, project: &ProjectSelector, query: Query) -> Result<Reply, CliError> {
-        self.api.query(project, query)
+        Ok(self.api.query(project, query)?)
     }
 
     fn run(&self, _project: &ProjectSelector, _task: &str) -> Result<TaskView, CliError> {
-        Err(CliError::new(INTERNAL, NO_SERVER))
+        Err(CliError::new(ErrorCode::Internal, NO_SERVER))
     }
 
     fn scheduler(&self, _request: SchedulerRequest) -> Result<SchedulerView, CliError> {
-        Err(CliError::new(INTERNAL, NO_SERVER))
+        Err(CliError::new(ErrorCode::Internal, NO_SERVER))
     }
 
     fn events(&self, _project: &ProjectSelector, _task: &str) -> Result<TaskEvents, CliError> {
-        Err(CliError::new(INTERNAL, NO_SERVER))
+        Err(CliError::new(ErrorCode::Internal, NO_SERVER))
     }
 }
 
@@ -68,9 +68,9 @@ mod tests {
         assert_eq!(
             asked,
             (
-                Err(CliError::new(INTERNAL, NO_SERVER)),
-                Err(CliError::new(INTERNAL, NO_SERVER)),
-                Err(CliError::new(INTERNAL, NO_SERVER)),
+                Err(CliError::new(ErrorCode::Internal, NO_SERVER)),
+                Err(CliError::new(ErrorCode::Internal, NO_SERVER)),
+                Err(CliError::new(ErrorCode::Internal, NO_SERVER)),
             )
         );
     }

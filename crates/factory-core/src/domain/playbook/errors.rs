@@ -1,5 +1,6 @@
 use super::playbook_name::PlaybookName;
-use crate::domain::shared::errors::{ErrorCode, INTERNAL, ValidationError};
+use crate::domain::shared::error_code::ErrorCode;
+use crate::domain::shared::errors::{Coded, ValidationError};
 use crate::domain::task::phase::Phase;
 
 #[derive(Debug, thiserror::Error)]
@@ -19,7 +20,7 @@ pub enum PlaybookError {
         written_for: Phase,
         declared_for: Phase,
     },
-    #[error("the factory is not initialised in this repository; run `factory init`")]
+    #[error("the factory is not initialised in this repository")]
     NotInitialised,
     #[error(transparent)]
     Validation(#[from] ValidationError),
@@ -27,15 +28,15 @@ pub enum PlaybookError {
     Infrastructure(#[from] anyhow::Error),
 }
 
-impl ErrorCode for PlaybookError {
-    fn code(&self) -> &'static str {
+impl Coded for PlaybookError {
+    fn code(&self) -> ErrorCode {
         match self {
-            Self::NotDeclared(_) => "playbook-not-declared",
-            Self::NotFound(_) => "playbook-not-found",
-            Self::WrongPhase { .. } => "playbook-wrong-phase",
-            Self::NotInitialised => "not-initialised",
+            Self::NotDeclared(_) => ErrorCode::PlaybookNotDeclared,
+            Self::NotFound(_) => ErrorCode::PlaybookNotFound,
+            Self::WrongPhase { .. } => ErrorCode::PlaybookWrongPhase,
+            Self::NotInitialised => ErrorCode::NotInitialised,
             Self::Validation(cause) => cause.code(),
-            Self::Infrastructure(_) => INTERNAL,
+            Self::Infrastructure(_) => ErrorCode::Internal,
         }
     }
 }
@@ -48,7 +49,7 @@ mod tests {
 
     #[test]
     fn it_should_give_every_playbook_error_its_own_code() {
-        let codes: Vec<&str> = [
+        let codes: Vec<ErrorCode> = [
             PlaybookError::NotDeclared(Phase::Building),
             PlaybookError::NotFound(name()),
             PlaybookError::WrongPhase {
@@ -61,18 +62,18 @@ mod tests {
             PlaybookError::Infrastructure(anyhow::anyhow!("disk full")),
         ]
         .iter()
-        .map(ErrorCode::code)
+        .map(Coded::code)
         .collect();
 
         assert_eq!(
             codes,
             vec![
-                "playbook-not-declared",
-                "playbook-not-found",
-                "playbook-wrong-phase",
-                "not-initialised",
-                "invalid-input",
-                "internal",
+                ErrorCode::PlaybookNotDeclared,
+                ErrorCode::PlaybookNotFound,
+                ErrorCode::PlaybookWrongPhase,
+                ErrorCode::NotInitialised,
+                ErrorCode::InvalidInput,
+                ErrorCode::Internal,
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());

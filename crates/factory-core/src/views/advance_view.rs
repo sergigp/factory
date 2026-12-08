@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::gate_view::GateCheckView;
+use super::next_step_view::next_step_commands;
 use crate::domain::services::task_advancer::Advancement;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,8 +13,8 @@ pub struct AdvanceView {
     pub to: String,
     pub moved: bool,
     pub blocked: Option<String>,
-    /// Who makes the next move now: human, reviewer, agent, factory or
-    /// nobody.
+    /// Who makes the next move now: a `WaitingFor` on the wire (human,
+    /// agent, pull-request or nobody).
     pub waits_on: String,
     pub checks: Vec<GateCheckView>,
     /// The commands that are legal now, for whoever makes the next move.
@@ -24,7 +25,7 @@ impl From<Advancement> for AdvanceView {
     fn from(advancement: Advancement) -> Self {
         let task = advancement.task;
         Self {
-            next_steps: task.next_steps(),
+            next_steps: next_step_commands(&task.next_steps()),
             waits_on: task.waits_on().to_string(),
             slug: task.slug.to_string(),
             from: advancement.from.to_string(),

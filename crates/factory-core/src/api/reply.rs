@@ -3,7 +3,7 @@ use std::fmt;
 use serde::Serialize;
 
 use super::error::ApiError;
-use crate::domain::shared::errors::INTERNAL;
+use crate::domain::shared::error_code::ErrorCode;
 use crate::views::activity_view::ActivityView;
 use crate::views::advance_view::AdvanceView;
 use crate::views::archive_stats_view::ArchiveStatsView;
@@ -12,6 +12,7 @@ use crate::views::attachment_view::{AttachmentContentView, AttachmentView};
 use crate::views::comment_view::{CommentListView, CommentView};
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::{FindingListView, FindingView};
+use crate::views::followed_log_view::FollowedLogView;
 use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::init_view::InitView;
@@ -48,6 +49,7 @@ pub enum Reply {
     Plan(PlanView),
     Logs(LogListView),
     Log(LogView),
+    FollowedLog(FollowedLogView),
     Timeline(TimelineView),
     Attachment(AttachmentView),
     AttachmentContent(AttachmentContentView),
@@ -76,7 +78,7 @@ macro_rules! views {
                     match reply {
                         Reply::$variant(view) => Ok(view),
                         other => Err(ApiError::new(
-                            INTERNAL,
+                            ErrorCode::Internal,
                             format!("unexpected reply: {other:?}"),
                         )),
                     }
@@ -113,6 +115,7 @@ views!(
     Plan(PlanView),
     Logs(LogListView),
     Log(LogView),
+    FollowedLog(FollowedLogView),
     Timeline(TimelineView),
     Attachment(AttachmentView),
     AttachmentContent(AttachmentContentView),
@@ -144,7 +147,7 @@ mod tests {
         assert_eq!(
             InstructionsView::try_from(Reply::from(removed())),
             Err(ApiError::new(
-                INTERNAL,
+                ErrorCode::Internal,
                 "unexpected reply: Removed(RemoveView { slug: \"add-due-dates\", phase: \
                  \"cancelled\" })"
             ))

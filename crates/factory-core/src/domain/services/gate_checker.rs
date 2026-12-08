@@ -250,9 +250,8 @@ impl GateChecker {
             .checks_for(task.phase, &task.slug)
             .iter()
             .map(|check| {
-                self.check_runner
-                    .run(&task.slug, check)
-                    .map_err(TaskError::from)
+                let run = self.check_runner.run(&task.slug, check)?;
+                Ok(run.unwrap_or_else(|| GateCheck::worktree_missing(&check.name)))
             })
             .collect()
     }

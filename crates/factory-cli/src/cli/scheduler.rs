@@ -64,6 +64,7 @@ mod tests {
         task_repository, waiting_on_an_agent,
     };
     use factory_core::api::project_selector::ProjectSelector;
+    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::views::scheduler_view::QueuedTaskView;
@@ -204,7 +205,7 @@ mod tests {
         assert_eq!(
             response,
             Err(CliError::new(
-                "project-not-found",
+                ErrorCode::ProjectNotFound,
                 "project 'api' not found; `factory projects` lists the projects the factory is set up for"
             ))
         );

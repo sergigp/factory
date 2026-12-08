@@ -14,6 +14,7 @@ use factory_core::api::query::Query;
 use factory_core::api::reply::Reply;
 use factory_core::domain::agent::agent_exit::AgentExit;
 use factory_core::domain::agent::agent_session::AgentSession;
+use factory_core::domain::agent::session_at_work::SessionAtWork;
 use factory_core::domain::pull_request::check_result::CheckResult;
 use factory_core::domain::pull_request::checks_state::ChecksState;
 use factory_core::domain::pull_request::ci_check::CiCheck;
@@ -46,9 +47,10 @@ use factory_core::infrastructure::repositories::toml_config_repository::{
     ConfigRepository, TomlConfigRepository,
 };
 use factory_core::infrastructure::shared::agent_host::AgentHost;
+use factory_core::infrastructure::shared::agent_supervisor::AgentSupervisor;
 use factory_core::infrastructure::shared::clock::{FixedClock, MovingClock};
 use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
-use factory_core::infrastructure::shared::task_lock::TaskLocks;
+use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
 use factory_core::test_support::{
     REVIEW_HEAD, SLUG, clock, initialise_project, now, slug, some_review, task_in, with_playbooks,
     without_playbooks,
@@ -62,12 +64,14 @@ use tokio::sync::broadcast;
 
 use super::file_claude_usage_repository::{ClaudeUsageRepository, FileClaudeUsageRepository};
 use super::file_pause_repository::FilePauseRepository;
+use super::scheduler_agent_supervisor::SchedulerAgentSupervisor;
 use super::{Problem, Scheduler, key};
 use crate::events::{Event, EventBus, EventKind};
 use crate::test_support::{
-    Hold, LONG, SlowToCheck, StoppableAgents, asks_a_human, in_worktree, project, report, started,
-    waiting, works_until_stopped,
+    Hold, LONG, SlowToCheck, StoppableAgents, asks_a_human, eventually, in_worktree, project,
+    report, started, waiting, works_until_stopped,
 };
+use factory_core::domain::shared::error_code::ErrorCode;
 
 const PROJECT: &str = "repository";
 const NOT_READY: &str = "yarrtube";
@@ -643,7 +647,7 @@ fn it_should_fail_to_run_a_task_an_agent_already_runs() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -676,7 +680,7 @@ fn it_should_start_a_task_once_another_process_stops_running_it() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -705,7 +709,7 @@ fn it_should_fail_to_run_a_task_whose_agent_cannot_be_started() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-ready",
+            ErrorCode::ProjectNotReady,
             "project 'repository' is not ready: the agent's command `claude` was not found"
         ))
     );
@@ -726,7 +730,7 @@ fn it_should_fail_to_run_a_task_in_a_phase_where_no_agent_works() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "no-agent-works",
+            ErrorCode::NoAgentWorks,
             "no agent works in ready-to-build: there is nothing to run"
         ))
     );
@@ -749,7 +753,10 @@ fn it_should_fail_to_run_a_task_that_waits_for_an_answer() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("blocked", "task is blocked: a question"))
+        Err(ApiError::new(
+            ErrorCode::Blocked,
+            "task is blocked: a question"
+        ))
     );
 }
 
@@ -770,7 +777,10 @@ fn it_should_skip_reporting_a_failed_run_if_the_run_never_held_its_task() {
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(
         response,
-        Err(ApiError::new("blocked", "task is blocked: a question"))
+        Err(ApiError::new(
+            ErrorCode::Blocked,
+            "task is blocked: a question"
+        ))
     );
     assert_eq!(all(&mut heard), vec![]);
 }
@@ -786,7 +796,10 @@ fn it_should_fail_to_run_a_task_that_does_not_exist() {
 
     assert_eq!(
         response,
-        Err(ApiError::new("not-found", "task 'add-due-dates' not found"))
+        Err(ApiError::new(
+            ErrorCode::NotFound,
+            "task 'add-due-dates' not found"
+        ))
     );
     assert_eq!(scheduler.status(), Ok(idle(3)));
 }
@@ -918,7 +931,7 @@ fn it_should_fail_to_resume_a_project_that_does_not_exist() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-found",
+            ErrorCode::ProjectNotFound,
             "project 'api' not found; `factory projects` lists the projects the factory is set up for"
         ))
     );
@@ -1128,7 +1141,7 @@ fn it_should_fail_to_say_what_waits_if_the_tasks_cannot_be_read() {
     scheduler.schedule();
     let response = scheduler.status().map_err(|error| error.code);
 
-    assert_eq!(response, Err("internal".into()));
+    assert_eq!(response, Err(ErrorCode::Internal));
     assert_eq!(started(&agents), Vec::<String>::new());
 }
 
@@ -1173,7 +1186,7 @@ fn it_should_fail_to_pause_a_project_that_does_not_exist() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "project-not-found",
+            ErrorCode::ProjectNotFound,
             "project 'api' not found; `factory projects` lists the projects the factory is set up for"
         ))
     );
@@ -1195,7 +1208,7 @@ fn it_should_start_nothing_once_it_is_stopped() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "server-stopping",
+            ErrorCode::ServerStopping,
             "the factory server is stopping: it starts no agent"
         ))
     );
@@ -1337,7 +1350,7 @@ fn it_should_keep_the_claude_usage_past_its_reset() {
         asks_a_human(&tasks),
     )]));
     let scheduler = Scheduler::new(
-        api(&dir, agents),
+        api(&dir, agents, opened()),
         EventBus::new(),
         Arc::new(FilePauseRepository::new(dir.home())),
         Arc::new(FileClaudeUsageRepository::new(dir.home())),
@@ -1517,7 +1530,16 @@ fn it_should_stop_the_session_of_a_task_it_halts() {
     let (agents, stoppable) = stoppable(&host, vec![works_until_stopped(&host, starts)]);
     let events = EventBus::new();
     let mut heard = events.subscribe();
-    let scheduler = scheduler_hosted(&dir, events, stoppable, host.clone(), 3);
+    let scheduler = Scheduler::new(
+        api(&dir, stoppable, opened()),
+        events,
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        host.clone(),
+        Arc::new(FixedClock::new(scheduler_now())),
+        3,
+    )
+    .unwrap();
     scheduler.schedule();
     started_agent.recv_timeout(LONG).unwrap();
 
@@ -1560,7 +1582,16 @@ fn it_should_leave_the_other_runs_alone_when_it_halts_one() {
         ("b-second", hold.then(asks_a_human(&tasks))),
     ]);
     let (agents, stoppable) = stoppable(&host, scripts);
-    let scheduler = scheduler_hosted(&dir, EventBus::new(), stoppable, host.clone(), 3);
+    let scheduler = Scheduler::new(
+        api(&dir, stoppable, opened()),
+        EventBus::new(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        host.clone(),
+        Arc::new(FixedClock::new(scheduler_now())),
+        3,
+    )
+    .unwrap();
     scheduler.schedule();
     started_agent.recv_timeout(LONG).unwrap();
     hold.wait_for(1);
@@ -1629,7 +1660,7 @@ fn it_should_start_no_run_for_a_halted_task() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "already-running",
+            ErrorCode::AlreadyRunning,
             "an agent is already running task 'add-due-dates'"
         ))
     );
@@ -1645,26 +1676,46 @@ fn it_should_not_start_again_a_task_whose_cancel_was_refused() {
     let host = AgentHost::default();
     let (starts, started_agent) = mpsc::channel();
     let (agents, stoppable) = stoppable(&host, vec![works_until_stopped(&host, starts)]);
-    let scheduler = scheduler_hosted(&dir, EventBus::new(), stoppable, host.clone(), 3);
+    let scheduler = Scheduler::new(
+        api(&dir, stoppable, opened()),
+        EventBus::new(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        host.clone(),
+        Arc::new(FixedClock::new(scheduler_now())),
+        3,
+    )
+    .unwrap();
     scheduler.schedule();
     started_agent.recv_timeout(LONG).unwrap();
 
-    scheduler
-        .halt(&key(PROJECT, SLUG))
-        .refused(&work_would_be_lost());
+    let supervisor = SchedulerAgentSupervisor::default();
+    supervisor.supervise(scheduler.clone());
+    let slug = TaskSlug::new(SLUG).unwrap();
+    supervisor.halt(PROJECT, &slug).unwrap();
+    let stopped = supervisor.find_stopped_session(PROJECT, &slug).unwrap();
+    let problem = format!(
+        "the agent was stopped for a cancel that was refused: {}",
+        work_would_be_lost().message
+    );
+    supervisor.record_problem(PROJECT, &slug, &problem).unwrap();
+    supervisor.release(PROJECT, &slug).unwrap();
     assert!(scheduler.wait_idle(LONG));
     scheduler.schedule();
 
     assert!(scheduler.wait_idle(LONG));
     assert_eq!(started(&agents), vec![SLUG]);
     assert_eq!(
+        stopped,
+        Some(SessionAtWork {
+            log: agents.sessions()[0].log.clone()
+        })
+    );
+    assert_eq!(
         scheduler.status(),
         Ok(SchedulerView {
             queue: vec![QueuedTaskView {
-                problem: Some(format!(
-                    "the agent was stopped for a cancel that was refused: {}",
-                    work_would_be_lost().message
-                )),
+                problem: Some(problem),
                 ..queued(SLUG, 0)
             }],
             ..idle(3)
@@ -1895,16 +1946,20 @@ fn it_should_not_start_the_next_phase_while_waiting_for_the_usage_limit() {
 }
 
 #[test]
-fn it_should_record_no_problem_if_a_halt_that_stopped_nothing_is_refused() {
+fn it_should_find_no_stopped_session_if_a_halt_stopped_nothing() {
     let dir = TestFactoryDir::new();
     project(&dir, &[waiting(SLUG, 0)]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
     let scheduler = scheduler_over(&dir, EventBus::new(), agents, 0);
+    let supervisor = SchedulerAgentSupervisor::default();
+    supervisor.supervise(scheduler.clone());
+    let slug = TaskSlug::new(SLUG).unwrap();
 
-    scheduler
-        .halt(&key(PROJECT, SLUG))
-        .refused(&work_would_be_lost());
+    supervisor.halt(PROJECT, &slug).unwrap();
+    let stopped = supervisor.find_stopped_session(PROJECT, &slug);
+    supervisor.release(PROJECT, &slug).unwrap();
 
+    assert_eq!(stopped.unwrap(), None);
     assert_eq!(
         scheduler.status(),
         Ok(SchedulerView {
@@ -2200,7 +2255,7 @@ fn it_should_fail_to_move_a_task_that_is_not_in_the_queue() {
     assert_eq!(
         response,
         Err(ApiError::new(
-            "not-found",
+            ErrorCode::NotFound,
             "task 'a-first' of 'repository' is not in the queue"
         ))
     );
@@ -2226,7 +2281,7 @@ fn it_should_fail_to_move_a_task_if_the_order_cannot_be_saved() {
         .move_in_queue(key(PROJECT, "c-third"), 0)
         .map_err(|error| error.code);
 
-    assert_eq!(response, Err("internal".into()));
+    assert_eq!(response, Err(ErrorCode::Internal));
     assert_eq!(
         scheduler.status(),
         Ok(SchedulerView {
@@ -2264,13 +2319,16 @@ fn it_should_watch_a_task_in_review_when_its_watch_is_due() {
         ci_running(),
     ));
     let clock = Arc::new(MovingClock::new(scheduler_now()));
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(&dir, no_agents(), reviews.clone()),
         EventBus::new(),
-        no_agents(),
-        reviews.clone(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         clock.clone(),
-    );
+        3,
+    )
+    .unwrap();
     scheduler.watch_pull_requests();
     reviews.change_review(&slug(), commented());
     clock.advance(Ago::seconds(61));
@@ -2289,13 +2347,16 @@ fn it_should_not_watch_a_task_watched_less_than_poll_secs_ago() {
         ci_running(),
     ));
     let clock = Arc::new(MovingClock::new(scheduler_now()));
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(&dir, no_agents(), reviews.clone()),
         EventBus::new(),
-        no_agents(),
-        reviews.clone(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         clock.clone(),
-    );
+        3,
+    )
+    .unwrap();
     scheduler.watch_pull_requests();
     reviews.change_review(&slug(), commented());
     clock.advance(Ago::seconds(10));
@@ -2312,13 +2373,20 @@ fn it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise() {
     let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
     let events = EventBus::new();
     let mut heard = events.subscribe();
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+        ),
         events,
-        agents.clone(),
-        Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     scheduler.watch_pull_requests();
     scheduler.schedule();
@@ -2345,16 +2413,23 @@ fn it_should_start_a_revise_agent_after_a_watch_sends_a_task_to_revise() {
 fn it_should_record_a_failed_watch_as_the_task_s_problem() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[reviewing()]);
-    let scheduler = watching(
-        &dir,
-        EventBus::new(),
-        no_agents(),
-        Arc::new(
-            FakePullRequestRepository::with_review(&slug(), commented())
-                .failing_lookup("gh: could not resolve host"),
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            no_agents(),
+            Arc::new(
+                FakePullRequestRepository::with_review(&slug(), commented())
+                    .failing_lookup("gh: could not resolve host"),
+            ),
         ),
+        EventBus::new(),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     scheduler.watch_pull_requests();
     scheduler.schedule();
@@ -2381,13 +2456,20 @@ fn it_should_watch_pull_requests_while_paused() {
     let dir = TestFactoryDir::new();
     let tasks = project(&dir, &[reviewing()]);
     let agents = Arc::new(InMemoryAgentRunner::with(vec![asks_a_human(&tasks)]));
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            agents.clone(),
+            Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+        ),
         EventBus::new(),
-        agents.clone(),
-        Arc::new(FakePullRequestRepository::with_review(&slug(), commented())),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
     scheduler.pause(None).unwrap();
 
     scheduler.watch_pull_requests();
@@ -2406,16 +2488,23 @@ fn it_should_say_nothing_of_a_watch_that_changes_nothing() {
     let tasks = project(&dir, &[watched_while_ci_runs()]);
     let events = EventBus::new();
     let mut heard = events.subscribe();
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            no_agents(),
+            Arc::new(FakePullRequestRepository::with_review(
+                &slug(),
+                ci_running(),
+            )),
+        ),
         events,
-        no_agents(),
-        Arc::new(FakePullRequestRepository::with_review(
-            &slug(),
-            ci_running(),
-        )),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     scheduler.watch_pull_requests();
 
@@ -2431,22 +2520,29 @@ fn it_should_say_a_watch_that_only_changes_the_pull_request_status() {
     let tasks = project(&dir, &[watched_while_ci_runs()]);
     let events = EventBus::new();
     let mut heard = events.subscribe();
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            no_agents(),
+            Arc::new(FakePullRequestRepository::with_review(
+                &slug(),
+                PullRequestReview {
+                    check_runs: vec![CiCheck {
+                        name: "lint".to_string(),
+                        result: CheckResult::Passed,
+                    }],
+                    ..ci_running()
+                },
+            )),
+        ),
         events,
-        no_agents(),
-        Arc::new(FakePullRequestRepository::with_review(
-            &slug(),
-            PullRequestReview {
-                check_runs: vec![CiCheck {
-                    name: "lint".to_string(),
-                    result: CheckResult::Passed,
-                }],
-                ..ci_running()
-            },
-        )),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     scheduler.watch_pull_requests();
 
@@ -2483,16 +2579,23 @@ fn it_should_say_a_watch_that_only_leaves_the_task_waiting_for_approval() {
     project(&dir, &[human]);
     let events = EventBus::new();
     let mut heard = events.subscribe();
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            no_agents(),
+            Arc::new(FakePullRequestRepository::with_review(
+                &slug(),
+                some_review(),
+            )),
+        ),
         events,
-        no_agents(),
-        Arc::new(FakePullRequestRepository::with_review(
-            &slug(),
-            some_review(),
-        )),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     scheduler.watch_pull_requests();
 
@@ -2523,16 +2626,23 @@ async fn it_should_not_ask_for_a_pass_after_a_watch_that_leaves_the_task_to_a_pe
         ..reviewing()
     };
     project(&dir, &[human]);
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            no_agents(),
+            Arc::new(FakePullRequestRepository::with_review(
+                &slug(),
+                some_review(),
+            )),
+        ),
         EventBus::new(),
-        no_agents(),
-        Arc::new(FakePullRequestRepository::with_review(
-            &slug(),
-            some_review(),
-        )),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     scheduler.watch_pull_requests();
 
@@ -2559,16 +2669,23 @@ fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
     project(&dir, &[human]);
     let events = EventBus::new();
     let mut heard = events.subscribe();
-    let scheduler = watching(
-        &dir,
+    let scheduler = Scheduler::new(
+        api(
+            &dir,
+            no_agents(),
+            Arc::new(FakePullRequestRepository::with_review(
+                &slug(),
+                some_review(),
+            )),
+        ),
         events,
-        no_agents(),
-        Arc::new(FakePullRequestRepository::with_review(
-            &slug(),
-            some_review(),
-        )),
+        Arc::new(FilePauseRepository::new(dir.home())),
+        Arc::new(FileClaudeUsageRepository::new(dir.home())),
+        AgentHost::default(),
         Arc::new(MovingClock::new(scheduler_now())),
-    );
+        3,
+    )
+    .unwrap();
 
     let response = scheduler.run(&here(&dir), SLUG.to_string());
 
@@ -2585,55 +2702,24 @@ fn it_should_say_a_run_whose_watch_leaves_the_task_waiting_on_a_human() {
     );
 }
 
-/// The scheduler of the factory in `dir`, over whatever runs its agents.
-/// The work of the task every test uses is committed and its pull request
-/// is open, so its gates pass.
+/// The scheduler of the factory in `dir`, over whatever runs its agents,
+/// which the default host starts, on a fixed clock. The work of the task
+/// every test uses is committed and its pull request is open, so its gates
+/// pass.
 fn scheduler_over(
     dir: &TestFactoryDir,
     events: EventBus,
     agents: Arc<dyn AgentRunner>,
     max_agents: usize,
 ) -> Scheduler {
-    scheduler_hosted(dir, events, agents, AgentHost::default(), max_agents)
-}
-
-/// The scheduler of the factory in `dir`, whose agents `host` starts.
-fn scheduler_hosted(
-    dir: &TestFactoryDir,
-    events: EventBus,
-    agents: Arc<dyn AgentRunner>,
-    host: AgentHost,
-    max_agents: usize,
-) -> Scheduler {
     Scheduler::new(
-        api(dir, agents),
-        events,
-        Arc::new(FilePauseRepository::new(dir.home())),
-        Arc::new(FileClaudeUsageRepository::new(dir.home())),
-        host,
-        Arc::new(FixedClock::new(scheduler_now())),
-        max_agents,
-    )
-    .unwrap()
-}
-
-/// The scheduler of the factory in `dir`, whose watches read the pull
-/// requests of `reviews`, on a clock the test moves.
-fn watching(
-    dir: &TestFactoryDir,
-    events: EventBus,
-    agents: Arc<InMemoryAgentRunner>,
-    reviews: Arc<FakePullRequestRepository>,
-    clock: Arc<MovingClock>,
-) -> Scheduler {
-    Scheduler::new(
-        api_over(dir, agents, reviews),
+        api(dir, agents, opened()),
         events,
         Arc::new(FilePauseRepository::new(dir.home())),
         Arc::new(FileClaudeUsageRepository::new(dir.home())),
         AgentHost::default(),
-        clock,
-        3,
+        Arc::new(FixedClock::new(scheduler_now())),
+        max_agents,
     )
     .unwrap()
 }
@@ -2744,17 +2830,11 @@ fn no_agents() -> Arc<InMemoryAgentRunner> {
 /// Waits until the scheduler waits for the usage limit; `false` if it does
 /// not within `LONG`.
 fn waits_for_the_usage_limit(scheduler: &Scheduler) -> bool {
-    let asked = std::time::Instant::now();
-    while asked.elapsed() < LONG {
-        if scheduler
+    eventually(LONG, || {
+        scheduler
             .status()
             .is_ok_and(|status| status.usage_limit_resets_at.is_some())
-        {
-            return true;
-        }
-        std::thread::yield_now();
-    }
-    false
+    })
 }
 
 /// An agent that writes `lines` to its session's log, then does what
@@ -2852,25 +2932,22 @@ fn by_task(scripts: Vec<(&str, AgentScript)>) -> Vec<AgentScript> {
 
 fn work_would_be_lost() -> ApiError {
     ApiError::new(
-        "work-would-be-lost",
+        ErrorCode::WorkWouldBeLost,
         "the task's worktree has 3 uncommitted file(s) that would be lost; commit them or pass --force",
     )
 }
 
-fn api(dir: &TestFactoryDir, agents: Arc<dyn AgentRunner>) -> Api {
+/// The pull request of the task every test uses, open.
+fn opened() -> Arc<FakePullRequestRepository> {
     let opened = PullRequest {
         url: "https://example.test/pr/1".to_string(),
         state: PullRequestState::Open,
         head: String::new(),
     };
-    api_over(
-        dir,
-        agents,
-        Arc::new(FakePullRequestRepository::with(&slug(), opened)),
-    )
+    Arc::new(FakePullRequestRepository::with(&slug(), opened))
 }
 
-fn api_over(
+fn api(
     dir: &TestFactoryDir,
     agents: Arc<dyn AgentRunner>,
     pull_requests: Arc<FakePullRequestRepository>,
@@ -3022,14 +3099,12 @@ fn event(task: &str, kind: EventKind) -> Event {
 /// The first `count` events `heard` gets, waiting for them: a run says it
 /// ended after it gave its place back.
 fn all_of(heard: &mut broadcast::Receiver<Event>, count: usize) -> Vec<Event> {
-    let deadline = std::time::Instant::now() + LONG;
     let mut events = Vec::new();
-    while events.len() < count && std::time::Instant::now() < deadline {
-        match heard.try_recv() {
-            Ok(event) => events.push(event),
-            Err(_) => std::thread::sleep(Duration::from_millis(5)),
-        }
-    }
+    eventually(LONG, || {
+        let missing = count - events.len();
+        events.extend(std::iter::from_fn(|| heard.try_recv().ok()).take(missing));
+        events.len() == count
+    });
     events
 }
 

@@ -1,9 +1,8 @@
 //! What each query does: validate what was typed, call the service and
 //! show the result.
 
-use std::path::Path;
-
-use super::error::{ApiError, LOG_NOT_FOUND};
+use super::error::ApiError;
+use super::error_message::playbook_error_message;
 use super::query::Query;
 use super::reply::Reply;
 use crate::domain::playbook::errors::PlaybookError;
@@ -12,27 +11,26 @@ use crate::domain::project::project::Project;
 use crate::domain::services::activity_finder::ActivityFinderApi;
 use crate::domain::services::archive_finder::ArchiveFinderApi;
 use crate::domain::services::attachment_finder::AttachmentFinderApi;
-use crate::domain::services::branch_changes_finder::BranchChangesFinderApi;
 use crate::domain::services::comment_finder::CommentFinderApi;
 use crate::domain::services::config_finder::ConfigFinderApi;
 use crate::domain::services::finding_finder::FindingFinderApi;
 use crate::domain::services::gate_checker::GateCheckerApi;
 use crate::domain::services::phase_instructions::PhaseInstructionsApi;
-use crate::domain::services::playbook_finder::PlaybookFinderApi;
+use crate::domain::services::plan_finder::PlanFinderApi;
 use crate::domain::services::project_finder::{ProjectFinder, ProjectFinderApi};
 use crate::domain::services::question_finder::QuestionFinderApi;
+use crate::domain::services::session_log_finder::SessionLogFinderApi;
+use crate::domain::services::session_log_follower::SessionLogFollowerApi;
 use crate::domain::services::task_finder::TaskFinderApi;
 use crate::domain::services::task_lister::{TaskLister, TaskListerApi};
+use crate::domain::services::task_status_finder::TaskStatusFinderApi;
 use crate::domain::services::timeline_finder::TimelineFinderApi;
 use crate::domain::shared::errors::ValidationError;
 use crate::domain::task::archive_page::ArchivePage;
 use crate::domain::task::errors::TaskError;
-use crate::domain::task::phase::Phase;
-use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::domain::task_log::activity_page::ActivityPage;
-use crate::infrastructure::shared::text_files;
 use crate::views::activity_view::ActivityView;
 use crate::views::archive_stats_view::ArchiveStatsView;
 use crate::views::archive_view::ArchiveView;
@@ -41,10 +39,12 @@ use crate::views::branch_changes_view::BranchChangesView;
 use crate::views::comment_view::CommentListView;
 use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
+use crate::views::followed_log_view::FollowedLogView;
 use crate::views::gate_view::GateView;
 use crate::views::history_view::HistoryView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogView};
+use crate::views::next_step_view::next_step_command;
 use crate::views::plan_view::PlanView;
 use crate::views::project_board_view::{ProjectBoardListView, ProjectBoardView};
 use crate::views::project_view::{ProjectListView, ProjectView};
@@ -74,6 +74,7 @@ pub(super) fn answer(services: &Services, query: Query) -> Result<Reply, ApiErro
         Query::Timeline { task } => Ok(timeline(services, task)?.into()),
         Query::Logs { task } => Ok(logs(services, task)?.into()),
         Query::Log { task, name } => Ok(log(services, task, name)?.into()),
+        Query::FollowedLog { task, name } => Ok(followed_log(services, task, name)?.into()),
         Query::Attachment { task, name } => Ok(attachment(services, task, name)?.into()),
         Query::Comments { task } => Ok(comments(services, task)?.into()),
         Query::Activity { before, limit } => Ok(activity(services, before, limit)?.into()),
@@ -183,45 +184,28 @@ fn list(lister: &TaskLister, waiting: bool) -> Result<TaskListView, ApiError> {
 
 fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    let summary = services.lister.find(&slug)?;
-    let (playbook, playbook_problem) =
-        shown_playbook(services.playbook_finder.find(summary.task.phase));
-    let decide = decide_step(services, &summary.task)?;
+    let status = services.status_finder.find(&slug)?;
+    let (playbook, playbook_problem) = shown_playbook(status.playbook);
     let attachments_dir = services.paths.attachments_dir(&slug);
-    let attachments = services
-        .attachment_finder
-        .list(&slug)?
+    let attachments = status
+        .attachments
         .into_iter()
         .map(|attachment| AttachmentView::new(attachment, &attachments_dir))
         .collect();
-    let review_round_cap = match summary.task.phase {
-        Phase::Review | Phase::Revise => Some(services.config_finder.find()?.review.max_rounds),
-        _ => None,
-    };
-    let comments_waiting = services
-        .comment_finder
-        .list(&slug)?
-        .iter()
-        .filter(|comment| comment.waits())
-        .count();
-    let changes = services
-        .changes_finder
-        .find(&summary.task)?
-        .map(BranchChangesView::from);
     let view = TaskView {
-        changes,
+        changes: status.changes.map(BranchChangesView::from),
         task_dir: Some(services.paths.task_dir(&slug).display().to_string()),
         attachments: Some(attachments),
-        plan: plan_in_worktree(services, &summary.task),
+        plan: status.plan,
         playbook,
         playbook_problem,
-        review_round_cap,
-        comments_waiting,
-        ..summary.into()
+        review_round_cap: status.review_round_cap,
+        comments_waiting: status.comments_waiting,
+        ..status.summary.into()
     };
-    Ok(match decide {
+    Ok(match status.decision_step {
         Some(step) => TaskView {
-            next_steps: vec![step],
+            next_steps: vec![next_step_command(&step)],
             ..view
         },
         None => view,
@@ -263,20 +247,9 @@ fn findings(
     Ok(if markdown { view.as_markdown() } else { view })
 }
 
-/// A task without a worktree, or a project that does not say where its
-/// plans go, has a plan with no files. So has a plan path that leads out
-/// of the worktree, through `..` or a link: nothing outside the task's
-/// worktree is read.
 fn plan(services: &Services, task: String) -> Result<PlanView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    let task = services.finder.find(&slug)?;
-    let files = match (&task.worktree_path, plan_in_worktree(services, &task)) {
-        (Some(worktree), Some(plan)) => {
-            text_files::read_within(Path::new(worktree), Path::new(&plan))?
-        }
-        _ => vec![],
-    };
-    Ok(PlanView::new(&slug, files))
+    Ok(PlanView::new(&slug, services.plan_finder.list(&slug)?))
 }
 
 fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError> {
@@ -286,27 +259,25 @@ fn timeline(services: &Services, task: String) -> Result<TimelineView, ApiError>
 
 fn logs(services: &Services, task: String) -> Result<LogListView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    services.finder.find(&slug)?;
-    let logs = text_files::list(&services.paths.agent_logs_dir(&slug))?;
-    Ok(LogListView::new(&slug, logs))
+    Ok(LogListView::new(&slug, services.log_finder.list(&slug)?))
 }
 
-/// Only a log the task lists can be read, so a name never leads outside
-/// the task's logs.
 fn log(services: &Services, task: String, name: String) -> Result<LogView, ApiError> {
     let slug = TaskSlug::new(task)?;
-    services.finder.find(&slug)?;
-    let dir = services.paths.agent_logs_dir(&slug);
-    if !text_files::list(&dir)?.iter().any(|(log, _)| *log == name) {
-        return Err(ApiError::new(
-            LOG_NOT_FOUND,
-            format!("log '{name}' not found for task '{slug}'"),
-        ));
-    }
+    let (log, content) = services.log_finder.read(&slug, &name)?;
     Ok(LogView {
-        content: text_files::read(&dir.join(&name))?,
-        name,
+        name: log.name,
+        content,
     })
+}
+
+fn followed_log(
+    services: &Services,
+    task: String,
+    name: Option<String>,
+) -> Result<FollowedLogView, ApiError> {
+    let slug = TaskSlug::new(task)?;
+    Ok(services.log_follower.follow(&slug, name)?.into())
 }
 
 /// Only an image the task lists can be read, so a name never leads outside
@@ -333,33 +304,6 @@ fn read(lister: &TaskLister, waiting: bool) -> Result<Vec<TaskSummary>, TaskErro
     }
 }
 
-/// A task that is blocked because findings wait for a decision resumes
-/// once each of them is decided: the next step names them.
-fn decide_step(services: &Services, task: &Task) -> Result<Option<String>, ApiError> {
-    if task.blocked.is_none() || task.phase != Phase::Verification {
-        return Ok(None);
-    }
-    let waiting: Vec<String> = services
-        .finding_finder
-        .list(&task.slug)?
-        .iter()
-        .filter(|finding| finding.awaits_decision())
-        .map(|finding| format!("{}=<fix|leave|plan>", finding.id))
-        .collect();
-    Ok(
-        (!waiting.is_empty())
-            .then(|| format!("factory answer {} {}", task.slug, waiting.join(" "))),
-    )
-}
-
-/// Where the task's plan is, while the task has a worktree and if the
-/// project said where its plans go.
-fn plan_in_worktree(services: &Services, task: &Task) -> Option<String> {
-    let worktree = task.worktree_path.as_ref()?;
-    let plan = services.config_finder.find().ok()?.plan_path(&task.slug)?;
-    Some(Path::new(worktree).join(plan).display().to_string())
-}
-
 /// A phase without a usable playbook is still shown: the problem is part of
 /// the task's status, not a reason to hide the task.
 fn shown_playbook(
@@ -370,6 +314,7 @@ fn shown_playbook(
             playbook.map(|playbook| playbook.path.display().to_string()),
             None,
         ),
-        Err(error) => (None, Some(format!("{:#}", anyhow::Error::from(error)))),
+        Err(PlaybookError::Infrastructure(cause)) => (None, Some(format!("{cause:#}"))),
+        Err(error) => (None, Some(playbook_error_message(&error))),
     }
 }

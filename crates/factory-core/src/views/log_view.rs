@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::task_log::session_log::SessionLog;
 
 /// The log of one agent session, without its content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,26 +30,19 @@ pub struct LogView {
 impl LogListView {
     /// The logs in the order their sessions started: by name, a session
     /// numbered for starting in the same second as another after it.
-    pub fn new(slug: &TaskSlug, logs: Vec<(String, u64)>) -> Self {
-        let mut logs: Vec<LogSummaryView> = logs
+    pub fn new(slug: &TaskSlug, logs: Vec<SessionLog>) -> Self {
+        let logs = SessionLog::in_session_order(logs)
             .into_iter()
-            .map(|(name, bytes)| LogSummaryView { name, bytes })
+            .map(|log| LogSummaryView {
+                name: log.name,
+                bytes: log.bytes,
+            })
             .collect();
-        logs.sort_by(|a, b| session_order(&a.name).cmp(&session_order(&b.name)));
         Self {
             slug: slug.to_string(),
             logs,
         }
     }
-}
-
-/// Where a log's session comes among the task's: `<stem>.jsonl` is the
-/// first of its second, `<stem>-<n>.jsonl` the n-th.
-fn session_order(name: &str) -> (&str, u32) {
-    let stem = name.strip_suffix(".jsonl").unwrap_or(name);
-    stem.rsplit_once('-')
-        .and_then(|(first, n)| n.parse().ok().map(|n| (first, n)))
-        .unwrap_or((stem, 1))
 }
 
 impl fmt::Display for LogListView {
