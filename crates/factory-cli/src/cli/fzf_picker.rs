@@ -76,27 +76,6 @@ pub mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
-    /// A directory with an `fzf` script in it, to put on a PATH.
-    pub fn fake_fzf(directory: &Path, script: &str) -> PathBuf {
-        let program = directory.join("fzf");
-        std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        program
-    }
-
-    fn choices() -> Vec<Choice> {
-        vec![
-            Choice {
-                key: "one".to_string(),
-                label: "first".to_string(),
-            },
-            Choice {
-                key: "two".to_string(),
-                label: "second".to_string(),
-            },
-        ]
-    }
-
     #[test]
     fn it_should_find_fzf_on_the_path() {
         let dir = tempfile::tempdir().unwrap();
@@ -153,5 +132,26 @@ pub mod tests {
         let picked = FzfPicker::new(program).pick("", &choices());
 
         assert_eq!(picked.unwrap(), None);
+    }
+
+    /// A directory with an `fzf` script in it, to put on a PATH.
+    pub fn fake_fzf(directory: &Path, script: &str) -> PathBuf {
+        let program = directory.join("fzf");
+        std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        program
+    }
+
+    fn choices() -> Vec<Choice> {
+        vec![
+            Choice {
+                key: "one".to_string(),
+                label: "first".to_string(),
+            },
+            Choice {
+                key: "two".to_string(),
+                label: "second".to_string(),
+            },
+        ]
     }
 }

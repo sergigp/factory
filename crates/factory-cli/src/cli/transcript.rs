@@ -155,23 +155,6 @@ impl TranscriptLine {
 mod tests {
     use super::*;
 
-    fn read_all(lines: &[&str]) -> Vec<TranscriptLine> {
-        let mut transcript = Transcript::new();
-        let mut read = vec![];
-        for line in lines {
-            let (next, mut more) = transcript.read(line);
-            transcript = next;
-            read.append(&mut more);
-        }
-        read
-    }
-
-    fn tool_use(id: &str, name: &str, input: &str) -> String {
-        format!(
-            r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"{id}","name":"{name}","input":{input}}}]}}}}"#
-        )
-    }
-
     #[test]
     fn it_should_read_the_first_line_of_assistant_text() {
         let read = read_all(&[
@@ -298,5 +281,22 @@ mod tests {
         let read = read_all(&[r#"{"type":"system","subtype":"init"}"#]);
 
         assert_eq!(read, vec![]);
+    }
+
+    fn read_all(lines: &[&str]) -> Vec<TranscriptLine> {
+        let mut transcript = Transcript::new();
+        let mut read = vec![];
+        for line in lines {
+            let (next, mut more) = transcript.read(line);
+            transcript = next;
+            read.append(&mut more);
+        }
+        read
+    }
+
+    fn tool_use(id: &str, name: &str, input: &str) -> String {
+        format!(
+            r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"{id}","name":"{name}","input":{input}}}]}}}}"#
+        )
     }
 }

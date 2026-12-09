@@ -47,13 +47,6 @@ mod tests {
     use factory_core::domain::task::phase::Phase;
     use factory_core::test_support::{clock, task_in};
 
-    fn view(waits_on: &str) -> TaskView {
-        TaskView {
-            waits_on: waits_on.to_string(),
-            ..TaskView::from(task_in(Phase::Planning))
-        }
-    }
-
     #[test]
     fn it_should_label_who_a_task_waits_on() {
         let clock = clock();
@@ -81,5 +74,12 @@ mod tests {
                 ("-".to_string(), None),
             ]
         );
+    }
+
+    fn view(waits_on: &str) -> TaskView {
+        TaskView {
+            waits_on: waits_on.to_string(),
+            ..TaskView::from(task_in(Phase::Planning))
+        }
     }
 }

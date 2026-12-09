@@ -46,15 +46,6 @@ mod tests {
     use super::*;
     use factory_core::infrastructure::shared::clock::FixedClock;
 
-    fn clock() -> FixedClock {
-        // Noon on 2026-12-09.
-        FixedClock::new(parse("2026-12-09T12:00:00Z").unwrap())
-    }
-
-    fn ago_from(at: &str) -> String {
-        ago(parse(at).unwrap(), &clock())
-    }
-
     #[test]
     fn it_should_say_minutes_and_hours_ago() {
         let said = [
@@ -97,5 +88,14 @@ mod tests {
         let spans = [0, 59, 60, 18 * 60, 3 * 3600, 2 * 86_400].map(span);
 
         assert_eq!(spans, ["<1m", "<1m", "1m", "18m", "3h", "2d"]);
+    }
+
+    fn clock() -> FixedClock {
+        // Noon on 2026-12-09.
+        FixedClock::new(parse("2026-12-09T12:00:00Z").unwrap())
+    }
+
+    fn ago_from(at: &str) -> String {
+        ago(parse(at).unwrap(), &clock())
     }
 }

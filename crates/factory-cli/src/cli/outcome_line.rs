@@ -43,13 +43,6 @@ mod tests {
     use factory_core::domain::task::task::Task;
     use factory_core::test_support::{some_task, task_in};
 
-    fn numbered(task: Task) -> TaskView {
-        TaskView {
-            number: Some(29),
-            ..TaskView::from(task)
-        }
-    }
-
     #[test]
     fn it_should_say_what_a_move_did_in_one_line() {
         let task = numbered(task_in(Phase::Building));
@@ -99,5 +92,12 @@ mod tests {
             outcome_line("added", &task, &console()),
             "add-due-dates added · backlog · needs you · <1m\n"
         );
+    }
+
+    fn numbered(task: Task) -> TaskView {
+        TaskView {
+            number: Some(29),
+            ..TaskView::from(task)
+        }
     }
 }

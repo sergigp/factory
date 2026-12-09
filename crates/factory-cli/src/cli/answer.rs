@@ -1056,40 +1056,6 @@ mod tests {
         );
     }
 
-    fn waiting_on_decisions() -> Task {
-        Task {
-            blocked: Some("2 findings need a decision".to_string()),
-            failed_gates: 1,
-            ..task_in(Phase::Verification)
-        }
-    }
-
-    fn waiting_on_questions() -> Task {
-        Task {
-            blocked: Some("2 questions".to_string()),
-            ..task_in(Phase::Planning)
-        }
-    }
-
-    fn open_ended(id: &str) -> Question {
-        Question {
-            options: vec![],
-            recommendation: "UTC".to_string(),
-            ..question(id, QuestionStatus::Open)
-        }
-    }
-
-    fn picks(
-        dir: &TestFactoryDir,
-        picks: &[usize],
-        typed: &[&str],
-    ) -> (tempfile::TempDir, Console) {
-        let fzf = tempfile::tempdir().unwrap();
-        let console = console_picking(fzf.path(), picks, typed);
-        let _ = dir;
-        (fzf, console)
-    }
-
     #[test]
     fn it_should_answer_every_question_with_its_recommendation() {
         let dir = TestFactoryDir::new();
@@ -1098,7 +1064,7 @@ mod tests {
             &dir,
             &[question("Q1", QuestionStatus::Open), open_ended("Q2")],
         );
-        let (fzf, console) = picks(&dir, &[1, 1], &[""]);
+        let (fzf, console) = picks(&[1, 1], &[""]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
@@ -1127,7 +1093,7 @@ mod tests {
                 ..question("Q1", QuestionStatus::Open)
             }],
         );
-        let (fzf, console) = picks(&dir, &[1], &[""]);
+        let (fzf, console) = picks(&[1], &[""]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
@@ -1143,7 +1109,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[waiting_on_questions()]);
         question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
-        let (_fzf, console) = picks(&dir, &[3], &["only on weekdays", ""]);
+        let (_fzf, console) = picks(&[3], &["only on weekdays", ""]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
@@ -1155,7 +1121,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[waiting_on_questions()]);
         question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
-        let (_fzf, console) = picks(&dir, &[3], &["  ", ""]);
+        let (_fzf, console) = picks(&[3], &["  ", ""]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
@@ -1179,7 +1145,7 @@ mod tests {
                 finding("F2", FindingStatus::NeedsDecision),
             ],
         );
-        let (fzf, console) = picks(&dir, &[1], &[""]);
+        let (fzf, console) = picks(&[1], &[""]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
@@ -1195,7 +1161,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[waiting_on_questions()]);
         question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
-        let (_fzf, console) = picks(&dir, &[1], &["store in UTC"]);
+        let (_fzf, console) = picks(&[1], &["store in UTC"]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
@@ -1216,20 +1182,12 @@ mod tests {
                 question("Q2", QuestionStatus::Open),
             ],
         );
-        let (_fzf, console) = picks(&dir, &[1, 0], &[]);
+        let (_fzf, console) = picks(&[1, 0], &[]);
 
         let said = ask(&client(&dir), &console, SLUG).unwrap();
 
         assert_eq!(said, None);
         assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
-    }
-
-    fn numbered_view(blocked: Option<&str>) -> TaskView {
-        TaskView {
-            number: Some(29),
-            blocked: blocked.map(String::from),
-            ..TaskView::from(task_in(Phase::Planning))
-        }
     }
 
     #[test]
@@ -1256,5 +1214,42 @@ mod tests {
             ),
             "#29 answered Q1 · still blocked: 1 question(s)\n"
         );
+    }
+
+    fn waiting_on_decisions() -> Task {
+        Task {
+            blocked: Some("2 findings need a decision".to_string()),
+            failed_gates: 1,
+            ..task_in(Phase::Verification)
+        }
+    }
+
+    fn waiting_on_questions() -> Task {
+        Task {
+            blocked: Some("2 questions".to_string()),
+            ..task_in(Phase::Planning)
+        }
+    }
+
+    fn open_ended(id: &str) -> Question {
+        Question {
+            options: vec![],
+            recommendation: "UTC".to_string(),
+            ..question(id, QuestionStatus::Open)
+        }
+    }
+
+    fn picks(picks: &[usize], typed: &[&str]) -> (tempfile::TempDir, Console) {
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), picks, typed);
+        (fzf, console)
+    }
+
+    fn numbered_view(blocked: Option<&str>) -> TaskView {
+        TaskView {
+            number: Some(29),
+            blocked: blocked.map(String::from),
+            ..TaskView::from(task_in(Phase::Planning))
+        }
     }
 }

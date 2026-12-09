@@ -258,40 +258,6 @@ mod tests {
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::test_support::{now, slug};
 
-    /// Task 29 with a plan whose files are `files`.
-    fn with_plan(dir: &TestFactoryDir, files: &[(&str, &str)]) {
-        let worktree = dir.paths().root().join("worktree");
-        let plan = worktree.join("openspec/changes/add-due-dates");
-        for (path, content) in files {
-            std::fs::create_dir_all(plan.join(path).parent().unwrap()).unwrap();
-            std::fs::write(plan.join(path), content).unwrap();
-        }
-        config_repository(
-            dir,
-            &FactoryConfig {
-                planning: PhaseConfig {
-                    plan: Some("openspec/changes/{task}".to_string()),
-                    ..PhaseConfig::default()
-                },
-                ..some_config()
-            },
-        );
-        task_repository(
-            dir,
-            &[numbered(
-                Task {
-                    worktree_path: Some(worktree.display().to_string()),
-                    ..task_in(Phase::Planning)
-                },
-                29,
-            )],
-        );
-    }
-
-    fn shown(dir: &TestFactoryDir, doc: Doc) -> Result<String, CliError> {
-        run(&client(dir), SLUG.to_string(), doc).map(|view| view.to_string())
-    }
-
     #[test]
     fn it_should_show_the_request() {
         let dir = TestFactoryDir::new();
@@ -486,5 +452,39 @@ mod tests {
                  tasks, questions, findings, pr"
             ))
         );
+    }
+
+    /// Task 29 with a plan whose files are `files`.
+    fn with_plan(dir: &TestFactoryDir, files: &[(&str, &str)]) {
+        let worktree = dir.paths().root().join("worktree");
+        let plan = worktree.join("openspec/changes/add-due-dates");
+        for (path, content) in files {
+            std::fs::create_dir_all(plan.join(path).parent().unwrap()).unwrap();
+            std::fs::write(plan.join(path), content).unwrap();
+        }
+        config_repository(
+            dir,
+            &FactoryConfig {
+                planning: PhaseConfig {
+                    plan: Some("openspec/changes/{task}".to_string()),
+                    ..PhaseConfig::default()
+                },
+                ..some_config()
+            },
+        );
+        task_repository(
+            dir,
+            &[numbered(
+                Task {
+                    worktree_path: Some(worktree.display().to_string()),
+                    ..task_in(Phase::Planning)
+                },
+                29,
+            )],
+        );
+    }
+
+    fn shown(dir: &TestFactoryDir, doc: Doc) -> Result<String, CliError> {
+        run(&client(dir), SLUG.to_string(), doc).map(|view| view.to_string())
     }
 }

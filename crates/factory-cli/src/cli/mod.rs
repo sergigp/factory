@@ -508,15 +508,6 @@ mod tests {
 
     use super::*;
 
-    fn verbs(help: &str) -> Vec<String> {
-        help.lines()
-            .skip_while(|line| !line.starts_with("Commands:"))
-            .skip(1)
-            .take_while(|line| !line.is_empty())
-            .filter_map(|line| line.split_whitespace().next().map(String::from))
-            .collect()
-    }
-
     #[test]
     fn it_should_hide_agent_verbs_from_the_top_level_help() {
         let mut command = Cli::command();
@@ -597,5 +588,14 @@ mod tests {
         }
 
         assert_eq!(repeated(&Cli::command(), "factory"), Vec::<String>::new());
+    }
+
+    fn verbs(help: &str) -> Vec<String> {
+        help.lines()
+            .skip_while(|line| !line.starts_with("Commands:"))
+            .skip(1)
+            .take_while(|line| !line.is_empty())
+            .filter_map(|line| line.split_whitespace().next().map(String::from))
+            .collect()
     }
 }

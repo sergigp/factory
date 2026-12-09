@@ -111,18 +111,6 @@ mod tests {
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
 
-    fn tasks(dir: &TestFactoryDir) {
-        task_repository(
-            dir,
-            &[
-                titled("add-due-dates", 29, Phase::Planning, "Phone CLI"),
-                titled("json-output", 30, Phase::Building, "Due dates"),
-                numbered(ended("old-merge", Phase::Closed, "closed", 14), 3),
-                numbered(ended("last-week", Phase::Closed, "closed", 1), 27),
-            ],
-        );
-    }
-
     #[test]
     fn it_should_resolve_a_task_by_number() {
         let dir = TestFactoryDir::new();
@@ -272,6 +260,18 @@ mod tests {
         assert_eq!(
             pick_or_resolve(&client(&dir), &console, None),
             Err(CliError::new(ErrorCode::NotFound, "no open task to pick"))
+        );
+    }
+
+    fn tasks(dir: &TestFactoryDir) {
+        task_repository(
+            dir,
+            &[
+                titled("add-due-dates", 29, Phase::Planning, "Phone CLI"),
+                titled("json-output", 30, Phase::Building, "Due dates"),
+                numbered(ended("old-merge", Phase::Closed, "closed", 14), 3),
+                numbered(ended("last-week", Phase::Closed, "closed", 1), 27),
+            ],
         );
     }
 }

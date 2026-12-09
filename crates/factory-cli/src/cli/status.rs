@@ -908,13 +908,6 @@ mod tests {
         );
     }
 
-    fn building_with(playbook: &str) -> FactoryConfig {
-        FactoryConfig {
-            building: PhaseConfig::with_playbook(playbook),
-            ..some_config()
-        }
-    }
-
     #[test]
     fn it_should_say_to_decide_if_findings_wait_for_a_decision() {
         let dir = TestFactoryDir::new();
@@ -980,66 +973,6 @@ mod tests {
             ]
         );
     }
-
-    /// The task after an agent started in its phase and ended without
-    /// reporting, with the rounds it has failed so far.
-    fn stalled(task: Task, phase: Phase, failed_gates: u32) -> Task {
-        let started = after(task, "agent started", phase, phase, None);
-        Task {
-            failed_gates,
-            ..after(
-                started,
-                "agent stalled",
-                phase,
-                phase,
-                Some("the agent ended without reporting an outcome"),
-            )
-        }
-    }
-
-    fn blocked_task() -> TaskView {
-        TaskView {
-            number: Some(29),
-            title: Some("Phone CLI".to_string()),
-            blocked: Some("1 question(s)".to_string()),
-            waits_on: "human".to_string(),
-            phase: "planning".to_string(),
-            phase_clock: None,
-            updated_at: "2025-12-31T23:42:00+00:00".to_string(),
-            description: "Make the CLI usable from a phone\nsecond line\nthird line".to_string(),
-            next_steps: vec!["factory answer add-due-dates Q1=<answer>".to_string()],
-            ..TaskView::from(task_in(Phase::Planning))
-        }
-    }
-
-    fn entry(at: &str, phase: &str, event: &str) -> TimelineEntryView {
-        TimelineEntryView::History {
-            at: at.to_string(),
-            phase: phase.to_string(),
-            event: event.to_string(),
-            from: phase.to_string(),
-            to: phase.to_string(),
-            note: None,
-            details: None,
-        }
-    }
-
-    fn report_of(task: TaskView, entries: Vec<TimelineEntryView>) -> StatusReport {
-        StatusReport {
-            task,
-            questions: vec![],
-            findings: vec![],
-            timeline: TimelineView {
-                slug: "add-due-dates".to_string(),
-                entries,
-            },
-        }
-    }
-
-    const SHORT: StatusDetail = StatusDetail {
-        full: false,
-        cost: false,
-    };
 
     #[test]
     fn it_should_show_a_blocked_task_in_short() {
@@ -1386,4 +1319,71 @@ mod tests {
             vec!["Q1"]
         );
     }
+
+    fn building_with(playbook: &str) -> FactoryConfig {
+        FactoryConfig {
+            building: PhaseConfig::with_playbook(playbook),
+            ..some_config()
+        }
+    }
+
+    /// The task after an agent started in its phase and ended without
+    /// reporting, with the rounds it has failed so far.
+    fn stalled(task: Task, phase: Phase, failed_gates: u32) -> Task {
+        let started = after(task, "agent started", phase, phase, None);
+        Task {
+            failed_gates,
+            ..after(
+                started,
+                "agent stalled",
+                phase,
+                phase,
+                Some("the agent ended without reporting an outcome"),
+            )
+        }
+    }
+
+    fn blocked_task() -> TaskView {
+        TaskView {
+            number: Some(29),
+            title: Some("Phone CLI".to_string()),
+            blocked: Some("1 question(s)".to_string()),
+            waits_on: "human".to_string(),
+            phase: "planning".to_string(),
+            phase_clock: None,
+            updated_at: "2025-12-31T23:42:00+00:00".to_string(),
+            description: "Make the CLI usable from a phone\nsecond line\nthird line".to_string(),
+            next_steps: vec!["factory answer add-due-dates Q1=<answer>".to_string()],
+            ..TaskView::from(task_in(Phase::Planning))
+        }
+    }
+
+    fn entry(at: &str, phase: &str, event: &str) -> TimelineEntryView {
+        TimelineEntryView::History {
+            at: at.to_string(),
+            phase: phase.to_string(),
+            event: event.to_string(),
+            from: phase.to_string(),
+            to: phase.to_string(),
+            note: None,
+            details: None,
+        }
+    }
+
+    fn report_of(task: TaskView, entries: Vec<TimelineEntryView>) -> StatusReport {
+        StatusReport {
+            task,
+            questions: vec![],
+            findings: vec![],
+            timeline: TimelineView {
+                slug: "add-due-dates".to_string(),
+                entries,
+            },
+        }
+    }
+
+    const SHORT: StatusDetail = StatusDetail {
+        full: false,
+        cost: false,
+    };
 }

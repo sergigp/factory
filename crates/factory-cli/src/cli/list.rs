@@ -370,10 +370,6 @@ mod tests {
         );
     }
 
-    fn view(slug: &str, number: u32, phase: Phase, title: &str) -> TaskView {
-        TaskView::from(titled(slug, number, phase, title))
-    }
-
     #[test]
     fn it_should_list_open_tasks_as_short_rows() {
         let blocked = TaskView {
@@ -491,5 +487,9 @@ mod tests {
             "#29  building  queued  a very long title that does not fit…\n"
         );
         assert!(text.trim_end().chars().count() <= 60);
+    }
+
+    fn view(slug: &str, number: u32, phase: Phase, title: &str) -> TaskView {
+        TaskView::from(titled(slug, number, phase, title))
     }
 }

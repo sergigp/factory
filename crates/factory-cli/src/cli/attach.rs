@@ -182,63 +182,6 @@ mod tests {
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::test_support::eventually;
 
-    const LONG: Duration = Duration::from_secs(10);
-    const TOOL_CALL: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#;
-    const FAILED_RESULT: &str = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"error[E0425]: cannot find value"}]}}"#;
-
-    /// What attach prints, read by the test while attach still runs.
-    #[derive(Clone, Default)]
-    struct Printed(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Printed {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl Printed {
-        fn text(&self) -> String {
-            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
-        }
-
-        fn wait_for(&self, needle: &str) {
-            let seen = eventually(LONG, || self.text().contains(needle));
-            assert!(seen, "{needle} in {}", self.text());
-        }
-    }
-
-    fn here(dir: &TestFactoryDir) -> ProjectSelector {
-        ProjectSelector::directory(dir.paths().root())
-    }
-
-    type Script = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
-
-    /// An agent that writes `lines` to its log, then waits to be released.
-    fn writes_then_waits(lines: &'static str) -> (std::sync::mpsc::Sender<()>, Script) {
-        let (release, held) = std::sync::mpsc::channel::<()>();
-        let held = Mutex::new(held);
-        (
-            release,
-            Box::new(move |session| {
-                std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
-                std::fs::write(&session.log.path, lines).unwrap();
-                let _ = held.lock().unwrap().recv_timeout(LONG);
-                AgentExit::Completed
-            }),
-        )
-    }
-
-    fn log_file(dir: &TestFactoryDir, content: &str) {
-        let logs = dir.paths().agent_logs_dir(&slug());
-        std::fs::create_dir_all(&logs).unwrap();
-        std::fs::write(logs.join("20260102T000000Z-building.jsonl"), content).unwrap();
-    }
-
     #[test]
     fn it_should_follow_the_agent_until_its_session_ends() {
         let dir = TestFactoryDir::new();
@@ -492,5 +435,62 @@ mod tests {
             String::from_utf8(out).unwrap(),
             format!("{TOOL_CALL}\nnot json\n")
         );
+    }
+
+    const LONG: Duration = Duration::from_secs(10);
+    const TOOL_CALL: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#;
+    const FAILED_RESULT: &str = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"error[E0425]: cannot find value"}]}}"#;
+
+    /// What attach prints, read by the test while attach still runs.
+    #[derive(Clone, Default)]
+    struct Printed(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Printed {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Printed {
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+        }
+
+        fn wait_for(&self, needle: &str) {
+            let seen = eventually(LONG, || self.text().contains(needle));
+            assert!(seen, "{needle} in {}", self.text());
+        }
+    }
+
+    fn here(dir: &TestFactoryDir) -> ProjectSelector {
+        ProjectSelector::directory(dir.paths().root())
+    }
+
+    type Script = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
+
+    /// An agent that writes `lines` to its log, then waits to be released.
+    fn writes_then_waits(lines: &'static str) -> (std::sync::mpsc::Sender<()>, Script) {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = Mutex::new(held);
+        (
+            release,
+            Box::new(move |session| {
+                std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+                std::fs::write(&session.log.path, lines).unwrap();
+                let _ = held.lock().unwrap().recv_timeout(LONG);
+                AgentExit::Completed
+            }),
+        )
+    }
+
+    fn log_file(dir: &TestFactoryDir, content: &str) {
+        let logs = dir.paths().agent_logs_dir(&slug());
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("20260102T000000Z-building.jsonl"), content).unwrap();
     }
 }
