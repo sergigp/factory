@@ -226,10 +226,11 @@ fn parse(text: &str) -> Said {
 
 #[cfg(test)]
 mod tests {
+    use super::super::console::Console;
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, attachments_of, client, finding, finding_repository, idle, image_file,
-        question, question_repository, slug, task_in, task_repository,
+        SLUG, after, attachments_of, client, console, console_picking, finding, finding_repository,
+        idle, image_file, question, question_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
@@ -1071,5 +1072,180 @@ mod tests {
             blocked: Some("2 questions".to_string()),
             ..task_in(Phase::Planning)
         }
+    }
+
+    fn open_ended(id: &str) -> Question {
+        Question {
+            options: vec![],
+            recommendation: "UTC".to_string(),
+            ..question(id, QuestionStatus::Open)
+        }
+    }
+
+    fn picks(
+        dir: &TestFactoryDir,
+        picks: &[usize],
+        typed: &[&str],
+    ) -> (tempfile::TempDir, Console) {
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), picks, typed);
+        let _ = dir;
+        (fzf, console)
+    }
+
+    #[test]
+    fn it_should_answer_every_question_with_its_recommendation() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[question("Q1", QuestionStatus::Open), open_ended("Q2")],
+        );
+        let (fzf, console) = picks(&dir, &[1, 1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["Q1=a".to_string(), "Q2=UTC".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("headers")).unwrap(),
+            "Q1  What happens to a todo that is already done?\n\
+             why: It decides the exit code scripts rely on.\n---\n\
+             Q2  What happens to a todo that is already done?\n\
+             why: It decides the exit code scripts rely on.\n---\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "-recommended\tUTC (recommended)\n-own\town answer…\n"
+        );
+    }
+
+    #[test]
+    fn it_should_offer_the_recommended_option_first() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[Question {
+                recommendation: "b".to_string(),
+                ..question("Q1", QuestionStatus::Open)
+            }],
+        );
+        let (fzf, console) = picks(&dir, &[1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["Q1=b".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "b\tb) error, exit 1 (recommended)\na\ta) no-op, exit 0\n-own\town answer…\n"
+        );
+    }
+
+    #[test]
+    fn it_should_answer_a_question_in_own_words() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let (_fzf, console) = picks(&dir, &[3], &["only on weekdays", ""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["Q1=only on weekdays".to_string()]));
+    }
+
+    #[test]
+    fn it_should_decide_findings_interactively() {
+        let dir = TestFactoryDir::new();
+        task_repository(
+            &dir,
+            &[Task {
+                blocked: Some("a finding waits".to_string()),
+                ..task_in(Phase::Verification)
+            }],
+        );
+        finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::NeedsDecision),
+            ],
+        );
+        let (fzf, console) = picks(&dir, &[1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["F2=fix".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "fix\tfix (recommended)\nleave\tleave\nplan\tplan\n"
+        );
+    }
+
+    #[test]
+    fn it_should_send_the_comment_typed_last() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let (_fzf, console) = picks(&dir, &[1], &["store in UTC"]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(
+            said,
+            Some(vec!["Q1=a".to_string(), "store in UTC".to_string()])
+        );
+    }
+
+    #[test]
+    fn it_should_send_nothing_if_cancelled() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[
+                question("Q1", QuestionStatus::Open),
+                question("Q2", QuestionStatus::Open),
+            ],
+        );
+        let (_fzf, console) = picks(&dir, &[1, 0], &[]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, None);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
+    }
+
+    fn numbered_view(blocked: Option<&str>) -> TaskView {
+        TaskView {
+            number: Some(29),
+            blocked: blocked.map(String::from),
+            ..TaskView::from(task_in(Phase::Planning))
+        }
+    }
+
+    #[test]
+    fn it_should_say_the_task_resumes_after_an_answer() {
+        let said = ["Q1=a".to_string(), "Q2=b".to_string(), "thanks".to_string()];
+
+        assert_eq!(
+            text(&numbered_view(None), &said, &console()),
+            "#29 answered Q1, Q2 · planning resumes\n"
+        );
+        assert_eq!(
+            text(&numbered_view(None), &["try again".to_string()], &console()),
+            "#29 answered · planning resumes\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_the_task_is_still_blocked_after_a_partial_answer() {
+        assert_eq!(
+            text(
+                &numbered_view(Some("1 question(s)")),
+                &["Q1=a".to_string()],
+                &console()
+            ),
+            "#29 answered Q1 · still blocked: 1 question(s)\n"
+        );
     }
 }

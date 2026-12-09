@@ -234,3 +234,217 @@ fn pull_request_markdown(task: &TaskView, comments: &CommentListView) -> String 
     }
     text
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::test_support::{
+        SLUG, client, config_repository, finding, finding_repository, numbered, question,
+        question_repository, some_config, task_in, task_repository,
+    };
+    use factory_core::domain::config::factory_config::FactoryConfig;
+    use factory_core::domain::config::phase_config::PhaseConfig;
+    use factory_core::domain::finding::finding_status::FindingStatus;
+    use factory_core::domain::question::question::Question;
+    use factory_core::domain::question::question_status::QuestionStatus;
+    use factory_core::domain::review_comment::comment_author::CommentAuthor;
+    use factory_core::domain::review_comment::comment_id::CommentId;
+    use factory_core::domain::review_comment::review_comment::ReviewComment;
+    use factory_core::domain::task::phase::Phase;
+    use factory_core::domain::task::task::Task;
+    use factory_core::infrastructure::repositories::file_comment_repository::{
+        CommentRepository, FileCommentRepository,
+    };
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::test_support::{now, slug};
+
+    /// Task 29 with a plan whose files are `files`.
+    fn with_plan(dir: &TestFactoryDir, files: &[(&str, &str)]) {
+        let worktree = dir.paths().root().join("worktree");
+        let plan = worktree.join("openspec/changes/add-due-dates");
+        for (path, content) in files {
+            std::fs::create_dir_all(plan.join(path).parent().unwrap()).unwrap();
+            std::fs::write(plan.join(path), content).unwrap();
+        }
+        config_repository(
+            dir,
+            &FactoryConfig {
+                planning: PhaseConfig {
+                    plan: Some("openspec/changes/{task}".to_string()),
+                    ..PhaseConfig::default()
+                },
+                ..some_config()
+            },
+        );
+        task_repository(
+            dir,
+            &[numbered(
+                Task {
+                    worktree_path: Some(worktree.display().to_string()),
+                    ..task_in(Phase::Planning)
+                },
+                29,
+            )],
+        );
+    }
+
+    fn shown(dir: &TestFactoryDir, doc: Doc) -> Result<String, CliError> {
+        run(&client(dir), SLUG.to_string(), doc).map(|view| view.to_string())
+    }
+
+    #[test]
+    fn it_should_show_the_request() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Backlog)]);
+
+        assert_eq!(shown(&dir, Doc::Request), Ok("Add due dates\n".to_string()));
+    }
+
+    #[test]
+    fn it_should_show_a_plan_file() {
+        let dir = TestFactoryDir::new();
+        with_plan(
+            &dir,
+            &[
+                ("proposal.md", "# Why\n"),
+                ("design.md", "# How\n"),
+                ("tasks.md", "- [ ] one\n"),
+            ],
+        );
+
+        assert_eq!(
+            [Doc::Proposal, Doc::Design, Doc::Tasks].map(|doc| shown(&dir, doc).unwrap()),
+            ["# Why\n", "# How\n", "- [ ] one\n"]
+        );
+    }
+
+    #[test]
+    fn it_should_show_every_spec_under_its_path() {
+        let dir = TestFactoryDir::new();
+        with_plan(
+            &dir,
+            &[
+                ("specs/cli/spec.md", "## cli\n"),
+                ("specs/http/spec.md", "## http\n"),
+                ("specs/notes.md", "ignored\n"),
+            ],
+        );
+
+        assert_eq!(
+            shown(&dir, Doc::Specs),
+            Ok("# specs/cli/spec.md\n\n## cli\n\n# specs/http/spec.md\n\n## http\n".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_questions_as_markdown() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Planning)]);
+        question_repository(
+            &dir,
+            &[Question {
+                answer: Some("b".to_string()),
+                ..question("Q1", QuestionStatus::Answered)
+            }],
+        );
+
+        assert_eq!(
+            shown(&dir, Doc::Questions),
+            Ok("## Q1 (answered)\n\n\
+                What happens to a todo that is already done?\n\n\
+                Why: It decides the exit code scripts rely on.\n\n\
+                - a) no-op, exit 0 (recommended)\n\
+                - b) error, exit 1\n\n\
+                Answer: b\n"
+                .to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_findings_report() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[task_in(Phase::Verification)]);
+        finding_repository(&dir, &[finding("F1", FindingStatus::Fixed)]);
+
+        let report = shown(&dir, Doc::Findings).unwrap();
+
+        assert!(
+            report.contains("done flag not persisted on error"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_pull_request_and_its_comments() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(
+            &dir,
+            &[Task {
+                pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
+                ..task_in(Phase::Review)
+            }],
+        );
+        FileCommentRepository::new(dir.paths())
+            .insert(
+                &slug(),
+                &ReviewComment {
+                    id: CommentId::new("r12").unwrap(),
+                    author: CommentAuthor {
+                        login: "ana".to_string(),
+                        bot: false,
+                    },
+                    path: Some("src/x.rs".to_string()),
+                    line: Some(4),
+                    body: "rename this".to_string(),
+                    created_at: now(),
+                    from_factory: false,
+                    round: None,
+                    outcome: None,
+                },
+            )
+            .unwrap();
+
+        assert_eq!(
+            shown(&dir, Doc::Pr),
+            Ok(
+                "https://github.com/o/r/pull/41\n\n## ana · src/x.rs:4\n\nrename this\n"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_list_only_the_documents_the_task_has() {
+        let dir = TestFactoryDir::new();
+        with_plan(&dir, &[("proposal.md", "# Why\n")]);
+
+        assert_eq!(
+            available(&client(&dir), SLUG),
+            Ok(vec![Doc::Request, Doc::Proposal])
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_show_a_document_the_task_does_not_have() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[numbered(task_in(Phase::Backlog), 29)]);
+
+        assert_eq!(
+            shown(&dir, Doc::Design),
+            Err(CliError::new(ErrorCode::NotFound, "#29 has no design"))
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_show_an_unknown_document() {
+        assert_eq!(
+            Doc::parse("notes"),
+            Err(CliError::new(
+                ErrorCode::InvalidInput,
+                "unknown document 'notes'; expected one of: request, proposal, design, specs, \
+                 tasks, questions, findings, pr"
+            ))
+        );
+    }
+}
