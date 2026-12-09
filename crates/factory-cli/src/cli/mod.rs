@@ -7,6 +7,7 @@ pub mod add;
 pub mod advance;
 pub mod answer;
 pub mod approve;
+pub mod attach;
 pub mod build;
 pub mod cancel;
 pub mod client;
@@ -14,12 +15,14 @@ pub mod close;
 pub mod comment;
 pub mod comments;
 pub mod config;
+pub mod console;
 pub mod edit;
 pub mod error;
 pub mod feedback;
 pub mod finding_add;
 pub mod finding_fixed;
 pub mod finding_list;
+pub mod fzf_picker;
 pub mod gate;
 pub mod history;
 pub mod http_transport;
@@ -30,10 +33,12 @@ pub mod init;
 pub mod instructions;
 pub mod list;
 pub mod log;
+pub mod outcome_line;
 pub mod plan;
 pub mod projects;
 pub mod question_add;
 pub mod question_list;
+pub mod relative_time;
 pub mod remove;
 pub mod report;
 pub mod route;
@@ -41,10 +46,16 @@ pub mod run;
 pub mod scheduler;
 pub mod serve;
 pub mod server_address;
+pub mod show;
 pub mod status;
+pub mod style;
+pub mod task_ref;
+pub mod terminal_prompt;
 #[cfg(test)]
 pub mod test_support;
+pub mod transcript;
 pub mod transport;
+pub mod waiting_label;
 
 /// Moves tasks through the phases of a software factory.
 ///
@@ -67,6 +78,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
+    /// Set the factory up for this repository.
+    ///
     /// Set the factory up for this repository. Nothing is written inside it.
     /// The repository you are in, or the one at `--repository`: `--project`
     /// is ignored.
@@ -77,11 +90,17 @@ pub enum Commands {
         #[arg(long, value_name = "PATH")]
         repository: Option<PathBuf>,
     },
+    /// List the projects the factory knows.
+    ///
     /// List every project the factory is set up for. Works from any
     /// directory.
     Projects,
+    /// Show the configuration in effect.
+    ///
     /// Show the configuration in effect for this repository.
     Config,
+    /// Capture a task in the backlog.
+    ///
     /// Capture a task in the backlog.
     Add {
         /// What is wanted, in your own words.
@@ -94,16 +113,19 @@ pub enum Commands {
         #[arg(long = "image", value_name = "PATH")]
         images: Vec<PathBuf>,
     },
+    /// Rewrite a backlog task's description.
+    ///
     /// Rewrite the description of a task in the backlog. Its title is made again.
     Edit { task: String, description: String },
+    /// List the open tasks.
+    ///
     /// List every task with its phase.
     List {
         /// Only the tasks whose next move is yours: in the backlog, with a
         /// plan to judge, or blocked.
         #[arg(long)]
         waiting: bool,
-        /// The tasks of every project, under a heading per project. Works
-        /// from any directory; cannot be combined with `--project`.
+        /// Also the tasks closed or cancelled in the last 3 days.
         #[arg(long)]
         all: bool,
         /// The tasks closed or cancelled before the last 7 days, newest first, a
@@ -122,20 +144,79 @@ pub enum Commands {
         #[arg(long, requires = "archived")]
         limit: Option<u32>,
     },
+    /// Show what is going on with a task.
+    ///
     /// Show a task and the commands that are legal for it now.
-    Status { task: String },
+    Status {
+        /// The task's number or slug; picked with fzf when left out.
+        task: Option<String>,
+        /// Add the whole description, the paths, the playbook and every next
+        /// step.
+        #[arg(long)]
+        full: bool,
+        /// Add the usage and cost of each phase.
+        #[arg(long)]
+        cost: bool,
+        /// Add both `--full` and `--cost`.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Print a task's documents as Markdown.
+    ///
+    /// The documents are `request`, `proposal`, `design`, `specs`, `tasks`,
+    /// `questions`, `findings` and `pr`. Left out, fzf picks one among those
+    /// the task has. The text is plain Markdown, to pipe to `glow` or `less`.
+    Show {
+        /// The task's number or slug; picked with fzf when left out.
+        task: Option<String>,
+        /// The document: request, proposal, design, specs, tasks, questions,
+        /// findings or pr.
+        doc: Option<String>,
+    },
+    /// Follow what a task's agent is doing.
+    ///
+    /// Prints the last lines of the session at work, then what it does as it
+    /// does it, and where the task is when the session ends. It starts and
+    /// stops nothing: Ctrl-C only detaches.
+    Attach {
+        /// The task's number or slug; picked with fzf when left out.
+        task: Option<String>,
+    },
+    /// Print what a phase's agent is told.
+    ///
     /// Print what the agent of the task's current phase is told.
+    #[command(hide = true)]
     Instructions { task: String },
+    /// Show everything that happened to a task.
+    ///
     /// Show everything that happened to a task, oldest first.
-    History { task: String },
+    History {
+        task: Option<String>,
+        /// Print absolute times instead of relative ones.
+        #[arg(long)]
+        absolute: bool,
+    },
+    /// Show what the factory did with a task.
+    ///
     /// Show what happened to a task and what the factory did with it:
     /// runs that failed, agent sessions and gate rounds, oldest first.
-    Log { task: String },
+    Log {
+        task: Option<String>,
+        /// Print absolute times instead of relative ones.
+        #[arg(long)]
+        absolute: bool,
+    },
+    /// Start planning a backlog task.
+    ///
     /// Move a backlog task to planning: create its worktree and branch.
-    Plan { task: String },
+    Plan { task: Option<String> },
+    /// Approve a plan and start building.
+    ///
     /// Approve the plan of a task that is ready to build, which moves it to
     /// building.
-    Build { task: String },
+    Build { task: Option<String> },
+    /// Send a plan back to planning.
+    ///
     /// Send the plan of a task back to planning with feedback.
     Feedback {
         task: String,
@@ -145,9 +226,12 @@ pub enum Commands {
         #[arg(long = "image", value_name = "PATH")]
         images: Vec<PathBuf>,
     },
+    /// Say how the phase ended (for agents).
+    ///
     /// Say how the task's current phase ended. It is the last thing a
     /// phase's agent does: the factory checks the gate and moves the task
     /// afterwards.
+    #[command(hide = true)]
     Report {
         task: String,
         /// done, plan-gap or needs-human.
@@ -170,8 +254,11 @@ pub enum Commands {
         #[arg(long = "manual-rollback")]
         manual_rollback: bool,
     },
+    /// Record what was done with a comment.
+    ///
     /// Record what you did with a comment of the pull request, in a revise
     /// round: done, question, follow-up or finding.
+    #[command(hide = true)]
     Comment {
         task: String,
         comment_id: String,
@@ -189,8 +276,12 @@ pub enum Commands {
         #[arg(long)]
         question: Option<String>,
     },
+    /// Show a pull request's comments.
+    ///
     /// The comments of a task's pull request, with their outcomes.
-    Comments { task: String },
+    Comments { task: Option<String> },
+    /// Set a task's merge route.
+    ///
     /// Set the merge route of a task: auto merges alone, human waits for a
     /// person's approval.
     Route {
@@ -199,9 +290,13 @@ pub enum Commands {
         #[arg(long)]
         reason: Option<String>,
     },
+    /// Approve a task's pull request.
+    ///
     /// Approve the pull request of a task in review, with an `/approve`
     /// comment.
-    Approve { task: String },
+    Approve { task: Option<String> },
+    /// Start a task's agent now.
+    ///
     /// Ask the server to start a task's agent now, ahead of the tasks that
     /// wait for one and even if the scheduler is paused. The server drives
     /// the task for as long as the next move is an agent's; this prints
@@ -210,12 +305,15 @@ pub enum Commands {
     /// or with `--project` for that project only (it stays paused while
     /// every project is).
     Run {
+        /// The task's number or slug.
         task: Option<String>,
         /// Stay and print what happens to the task, until its next move is
         /// not an agent's.
         #[arg(long, requires = "task")]
         follow: bool,
     },
+    /// See and pause the scheduler.
+    ///
     /// See and pause the server's scheduler, which starts an agent for
     /// every task that waits on one. With `--project`, for that project
     /// only.
@@ -223,17 +321,26 @@ pub enum Commands {
         #[command(subcommand)]
         command: SchedulerCommands,
     },
+    /// Check a phase's gate (for agents).
+    ///
     /// Check the gate of the task's current phase without moving the task.
+    #[command(hide = true)]
     Gate { task: String },
+    /// Move a task on its outcome (for agents).
+    ///
     /// Act on the reported outcome: check the gate and move the task.
+    #[command(hide = true)]
     Advance { task: String },
+    /// Answer a blocked task.
+    ///
     /// Answer a blocked task, so it resumes in its phase: its questions,
     /// the findings that wait for your decision, or just a comment. The
     /// task stays blocked while a question has no answer or a finding
     /// still waits for a decision; a comment alone is refused while
     /// questions wait for an answer.
     Answer {
-        task: String,
+        /// The task's number or slug; picked with fzf when left out.
+        task: Option<String>,
         /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`),
         /// decisions on findings by id (`F2=fix`, `F2=leave`, or `F2=plan`
         /// when the code is right and the plan must change), and anything
@@ -244,29 +351,41 @@ pub enum Commands {
         #[arg(long = "image", value_name = "PATH")]
         images: Vec<PathBuf>,
     },
+    /// See what a task asked.
+    ///
     /// Ask a human something, and see what a task asked.
     Question {
         #[command(subcommand)]
         command: QuestionCommands,
     },
+    /// See what verification found.
+    ///
     /// Record and follow what verification found in a task.
     Finding {
         #[command(subcommand)]
         command: FindingCommands,
     },
+    /// Close a task whose PR is merged.
+    ///
     /// Close a task in review once its pull request is merged: remove its
     /// worktree and branch.
-    Close { task: String },
+    Close { task: Option<String> },
+    /// Cancel a task.
+    ///
     /// Cancel a task: close its pull request and remove its worktree. The
     /// branch is kept.
     Cancel {
-        task: String,
+        task: Option<String>,
         /// Discard uncommitted files in the task's worktree.
         #[arg(long)]
         force: bool,
     },
+    /// Delete a task's record.
+    ///
     /// Delete the record of a backlog, closed or cancelled task.
-    Remove { task: String },
+    Remove { task: Option<String> },
+    /// Start the factory server.
+    ///
     /// Start the factory server on this machine: it serves the API every
     /// other command is a client of, and runs the agents. Runs until it is
     /// stopped, which stops the agents at work.
@@ -296,6 +415,7 @@ pub enum SchedulerCommands {
 #[derive(Debug, Subcommand)]
 pub enum FindingCommands {
     /// Record a finding. The factory gives it the task's next id.
+    #[command(hide = true)]
     Add {
         task: String,
         #[command(flatten)]
@@ -303,6 +423,7 @@ pub enum FindingCommands {
     },
     /// Mark findings as fixed: the ones a human decided to fix, and the
     /// plan-gap ones once the plan covers them.
+    #[command(hide = true)]
     Fixed {
         task: String,
         #[arg(required = true)]
@@ -310,7 +431,7 @@ pub enum FindingCommands {
     },
     /// List a task's findings, the worst first.
     List {
-        task: String,
+        task: Option<String>,
         /// Print the verification report that goes in the pull request.
         #[arg(long)]
         markdown: bool,
@@ -348,6 +469,7 @@ pub struct FindingArgs {
 pub enum QuestionCommands {
     /// Ask a question. The factory gives it the task's next id. Report
     /// needs-human once every question is asked.
+    #[command(hide = true)]
     Add {
         task: String,
         #[command(flatten)]
@@ -355,7 +477,7 @@ pub enum QuestionCommands {
     },
     /// List what a task asked, with the answers.
     List {
-        task: String,
+        task: Option<String>,
         /// Only the questions that wait for a human.
         #[arg(long)]
         open: bool,

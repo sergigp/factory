@@ -1,10 +1,376 @@
 use super::client::Client;
+use super::console::Console;
 use super::error::CliError;
+use super::outcome_line::name_of;
+use super::relative_time::{ago, parse, span};
+use super::style::Tone;
+use super::waiting_label::waiting_label;
 use factory_core::api::query::Query;
+use factory_core::views::finding_view::{FindingListView, FindingView};
+use factory_core::views::micro_dollars::dollars_text;
+use factory_core::views::question_view::{QuestionListView, QuestionView};
 use factory_core::views::task_view::TaskView;
+use factory_core::views::timeline_view::{TimelineEntryView, TimelineView};
+
+/// What `status` adds to the short text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusDetail {
+    pub full: bool,
+    pub cost: bool,
+}
+
+/// What the short status is made of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusReport {
+    pub task: TaskView,
+    /// The questions that wait for an answer.
+    pub questions: Vec<QuestionView>,
+    /// The findings that wait for a decision.
+    pub findings: Vec<FindingView>,
+    pub timeline: TimelineView,
+}
+
+/// How many lines of the description the short status shows.
+const DESCRIPTION_LINES: usize = 3;
+/// How many timeline entries the short status shows.
+const ACTIVITY_ENTRIES: usize = 5;
+/// The verbs only agents use.
+const AGENT_VERBS: [&str; 5] = ["report", "gate", "advance", "instructions", "comment"];
 
 pub fn run(client: &Client, task: String) -> Result<TaskView, CliError> {
     client.query(Query::Status { task })
+}
+
+/// The task, what waits for its human, and what happened to it.
+pub fn report(client: &Client, task: String) -> Result<StatusReport, CliError> {
+    let view: TaskView = client.query(Query::Status { task: task.clone() })?;
+    let timeline = client.query(Query::Timeline { task: task.clone() })?;
+    let questions = match view.open_questions {
+        0 => vec![],
+        _ => {
+            let list: QuestionListView = client.query(Query::QuestionList {
+                task: task.clone(),
+                open: true,
+            })?;
+            list.questions
+        }
+    };
+    let findings = match view.findings_awaiting_decision {
+        0 => vec![],
+        _ => {
+            let list: FindingListView = client.query(Query::FindingList {
+                task,
+                markdown: false,
+            })?;
+            list.findings
+                .into_iter()
+                .filter(|finding| finding.status == "needs-decision")
+                .collect()
+        }
+    };
+    Ok(StatusReport {
+        task: view,
+        questions,
+        findings,
+        timeline,
+    })
+}
+
+/// The short status, and with `detail` what `--full` and `--cost` add.
+pub fn text(report: &StatusReport, detail: StatusDetail, console: &Console) -> String {
+    let style = &console.style;
+    let task = &report.task;
+    let mut lines: Vec<String> = Vec::new();
+    let title = task.title.as_deref().unwrap_or(&task.slug);
+    lines.extend(style.wrap(2, &format!("{} {title}", name_of(task))));
+    let (label, tone) = waiting_label(task, console.clock.as_ref());
+    let label = tone.map_or_else(|| label.clone(), |tone| style.paint(tone, &label));
+    lines.push(format!("{} · {label}", task.phase));
+    if let Some(reason) = &task.blocked {
+        lines.extend(
+            style
+                .wrap(9, &format!("blocked: {reason}"))
+                .iter()
+                .map(|line| style.paint(Tone::Failure, line)),
+        );
+    }
+    if let Some(url) = &task.pull_request_url {
+        lines.push(format!("PR: {url}"));
+    }
+    if !detail.full {
+        lines.push(String::new());
+        lines.extend(description_head(task, console));
+    }
+    lines.extend(open_lines(report, console));
+    lines.extend(activity_lines(report, console));
+    let next = next_commands(task);
+    if !next.is_empty() {
+        lines.push("next:".to_string());
+        lines.extend(next.into_iter().map(|command| format!("  {command}")));
+    }
+    if detail.full {
+        lines.extend(full_lines(task, console));
+    }
+    if detail.cost {
+        lines.extend(cost_lines(&report.timeline));
+    }
+    lines.into_iter().map(|line| line + "\n").collect()
+}
+
+fn description_head(task: &TaskView, console: &Console) -> Vec<String> {
+    let all: Vec<&str> = task.description.lines().collect();
+    let mut lines: Vec<String> = all
+        .iter()
+        .take(DESCRIPTION_LINES)
+        .flat_map(|line| {
+            let wrapped = console.style.wrap(0, line);
+            if wrapped.is_empty() {
+                vec![String::new()]
+            } else {
+                wrapped
+            }
+        })
+        .collect();
+    if all.len() > DESCRIPTION_LINES {
+        lines.push("…".to_string());
+    }
+    lines
+}
+
+fn open_lines(report: &StatusReport, console: &Console) -> Vec<String> {
+    let items: Vec<(&str, &str)> = report
+        .questions
+        .iter()
+        .map(|question| (question.id.as_str(), question.question.as_str()))
+        .chain(
+            report
+                .findings
+                .iter()
+                .map(|finding| (finding.id.as_str(), finding.summary.as_str())),
+        )
+        .collect();
+    if items.is_empty() {
+        return vec![];
+    }
+    let id_width = items.iter().map(|(id, _)| id.len()).max().unwrap_or(0);
+    let mut lines = vec!["open:".to_string()];
+    for (id, text) in items {
+        lines.extend(
+            console
+                .style
+                .wrap(4 + id_width, &format!("  {id:<id_width$}  {text}")),
+        );
+    }
+    lines
+}
+
+fn activity_lines(report: &StatusReport, console: &Console) -> Vec<String> {
+    let entries = &report.timeline.entries;
+    let shown = &entries[entries.len().saturating_sub(ACTIVITY_ENTRIES)..];
+    if shown.is_empty() {
+        return vec![];
+    }
+    let rows: Vec<(String, String, bool)> = shown
+        .iter()
+        .map(|entry| {
+            let (at, phase, what, failed) = describe(entry);
+            let when = parse(&at).map_or(at, |at| ago(at, console.clock.as_ref()));
+            (when, format!("{phase}: {what}"), failed)
+        })
+        .collect();
+    let time_width = rows
+        .iter()
+        .map(|(when, _, _)| when.chars().count())
+        .max()
+        .unwrap_or(0);
+    let mut lines = vec!["activity:".to_string()];
+    for (when, text, failed) in rows {
+        let wrapped = console
+            .style
+            .wrap(4 + time_width, &format!("  {when:<time_width$}  {text}"));
+        lines.extend(wrapped.into_iter().map(|line| match failed {
+            true => console.style.paint(Tone::Failure, &line),
+            false => line,
+        }));
+    }
+    lines
+}
+
+/// When, in which phase, what happened, and whether it is a failure.
+fn describe(entry: &TimelineEntryView) -> (String, String, String, bool) {
+    match entry {
+        TimelineEntryView::History {
+            at,
+            phase,
+            event,
+            to,
+            from,
+            note,
+            ..
+        } => {
+            let moved = if from == to {
+                String::new()
+            } else {
+                format!(" → {to}")
+            };
+            let note = note.as_ref().map(|note| format!(": {note}"));
+            (
+                at.clone(),
+                phase.clone(),
+                format!("{event}{moved}{}", note.unwrap_or_default()),
+                false,
+            )
+        }
+        TimelineEntryView::Session {
+            at,
+            phase,
+            ended,
+            outcome,
+            ..
+        } => {
+            let what = match (ended, outcome) {
+                (None, _) => "session running".to_string(),
+                (Some(_), Some(outcome)) => format!("session ended, reported {outcome}"),
+                (Some(_), None) => "session ended".to_string(),
+            };
+            (at.clone(), phase.clone(), what, false)
+        }
+        TimelineEntryView::Gate {
+            at, phase, passed, ..
+        } => (
+            at.clone(),
+            phase.clone(),
+            format!("gate {}", if *passed { "passed" } else { "failed" }),
+            !passed,
+        ),
+        TimelineEntryView::RunFailed { at, phase, message } => (
+            at.clone(),
+            phase.clone(),
+            format!("run failed: {message}"),
+            true,
+        ),
+    }
+}
+
+/// The human commands among the next steps, with the number instead of the
+/// slug, and `attach` while an agent runs.
+fn next_commands(task: &TaskView) -> Vec<String> {
+    let name = task
+        .number
+        .map_or_else(|| task.slug.clone(), |number| number.to_string());
+    let mut commands: Vec<String> = task
+        .next_steps
+        .iter()
+        .filter(|step| !is_agent_step(step))
+        .map(|step| step.replacen(&task.slug, &name, 1))
+        .collect();
+    if task.agent_running {
+        commands.push(format!("factory attach {name}"));
+    }
+    commands
+}
+
+fn is_agent_step(step: &str) -> bool {
+    let words: Vec<&str> = step.split_whitespace().collect();
+    match words.as_slice() {
+        [_, verb, ..] if AGENT_VERBS.contains(verb) => true,
+        [_, "question", "add", ..] | [_, "finding", "add" | "fixed", ..] => true,
+        _ => false,
+    }
+}
+
+fn full_lines(task: &TaskView, console: &Console) -> Vec<String> {
+    let mut lines = vec!["description:".to_string()];
+    for line in task.description.lines() {
+        let wrapped = console.style.wrap(2, &format!("  {line}"));
+        if wrapped.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(wrapped);
+    }
+    let mut field = |label: &str, value: Option<&String>| {
+        if let Some(value) = value {
+            lines.push(format!("{label:<14}{value}"));
+        }
+    };
+    field("worktree:", task.worktree.as_ref());
+    field("branch:", task.branch.as_ref());
+    field("task files:", task.task_dir.as_ref());
+    for attachment in task.attachments.iter().flatten() {
+        field("attachment:", Some(&attachment.path));
+    }
+    field("plan:", task.plan.as_ref());
+    field("playbook:", task.playbook.as_ref());
+    let route = task
+        .route
+        .as_ref()
+        .map(|route| match route.reasons.is_empty() {
+            true => route.kind.clone(),
+            false => format!("{} ({})", route.kind, route.reasons.join("; ")),
+        });
+    field("route:", route.as_ref());
+    lines.push("all next steps:".to_string());
+    lines.extend(task.next_steps.iter().map(|step| format!("  {step}")));
+    lines
+}
+
+fn cost_lines(timeline: &TimelineView) -> Vec<String> {
+    let mut phases: Vec<(String, usize, u64, u64)> = Vec::new();
+    for entry in &timeline.entries {
+        let TimelineEntryView::Session {
+            phase,
+            seconds,
+            usage,
+            ..
+        } = entry
+        else {
+            continue;
+        };
+        let cost = usage.as_ref().map_or(0, |usage| usage.cost_usd);
+        match phases.iter_mut().find(|known| &known.0 == phase) {
+            Some(known) => {
+                known.1 += 1;
+                known.2 += seconds.unwrap_or(0);
+                known.3 += cost;
+            }
+            None => phases.push((phase.clone(), 1, seconds.unwrap_or(0), cost)),
+        }
+    }
+    let rows: Vec<(String, String, String, String)> = phases
+        .iter()
+        .map(|(phase, sessions, seconds, cost)| {
+            (
+                phase.clone(),
+                format!(
+                    "{sessions} session{}",
+                    if *sessions == 1 { "" } else { "s" }
+                ),
+                span(*seconds as i64),
+                dollars_text(*cost),
+            )
+        })
+        .collect();
+    let width = |pick: fn(&(String, String, String, String)) -> usize| {
+        rows.iter().map(pick).max().unwrap_or(0)
+    };
+    let (phase_width, sessions_width, span_width) = (
+        width(|row| row.0.chars().count()).max("total".len()),
+        width(|row| row.1.chars().count()),
+        width(|row| row.2.chars().count()),
+    );
+    let mut lines = vec!["cost:".to_string()];
+    for (phase, sessions, span, cost) in &rows {
+        lines.push(format!(
+            "  {phase:<phase_width$}  {sessions:<sessions_width$}  {span:<span_width$}  {cost}"
+        ));
+    }
+    let total: u64 = phases.iter().map(|phase| phase.3).sum();
+    lines.push(format!(
+        "  {:<phase_width$}  {}",
+        "total",
+        dollars_text(total)
+    ));
+    lines
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 
 use super::error::CliError;
 use super::server_address::{SERVER_VARIABLE, ServerAddress, config_file};
-use super::transport::{SchedulerRequest, TaskEvents, Transport};
+use super::transport::{LogLine, LogLines, SchedulerRequest, TaskEvents, Transport};
 use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::api::query::Query;
@@ -346,6 +346,70 @@ impl Transport for HttpTransport {
             .map(Ok)
             .chain(std::iter::once(Err(closed)));
         Ok(Box::new(events))
+    }
+
+    /// The server sends each line of the log as an event of data, and a
+    /// last one named `end`. A stream that stops before it gives one last
+    /// error.
+    fn log_lines(
+        &self,
+        project: &ProjectSelector,
+        task: &str,
+        tail: usize,
+    ) -> Result<LogLines, CliError> {
+        sendable(&project.directory)?;
+        self.check_version()?;
+        let request = self
+            .on_task("GET", project, task, "/logs")
+            .query("follow", "true")
+            .query("tail", &tail.to_string());
+        let stream = BufReader::new(self.answered(request.call())?.into_reader());
+        Ok(Box::new(ServerSentLines {
+            lines: stream.lines(),
+            event: None,
+            data: None,
+            done: false,
+            closed: self.unreadable("the stream of the log ended"),
+        }))
+    }
+}
+
+/// The events of a log's stream, read as the server sends them.
+struct ServerSentLines<R: BufRead> {
+    lines: std::io::Lines<R>,
+    event: Option<String>,
+    data: Option<String>,
+    done: bool,
+    closed: CliError,
+}
+
+impl<R: BufRead> Iterator for ServerSentLines<R> {
+    type Item = Result<LogLine, CliError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        loop {
+            let Some(Ok(line)) = self.lines.next() else {
+                self.done = true;
+                return Some(Err(self.closed.clone()));
+            };
+            if let Some(name) = line.strip_prefix("event:") {
+                self.event = Some(name.trim().to_string());
+            } else if let Some(data) = line.strip_prefix("data:") {
+                self.data = Some(data.strip_prefix(' ').unwrap_or(data).to_string());
+            } else if line.is_empty() {
+                match (self.event.take(), self.data.take()) {
+                    (Some(name), _) if name == "end" => {
+                        self.done = true;
+                        return Some(Ok(LogLine::End));
+                    }
+                    (_, Some(data)) => return Some(Ok(LogLine::Line(data))),
+                    _ => {}
+                }
+            }
+        }
     }
 }
 

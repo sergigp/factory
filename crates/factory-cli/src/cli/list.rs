@@ -1,17 +1,91 @@
 use super::client::Client;
+use super::console::Console;
 use super::error::CliError;
+use super::style::Style;
+use super::waiting_label::waiting_label;
 use factory_core::api::query::Query;
+use factory_core::infrastructure::shared::clock::Clock;
 use factory_core::views::archive_view::ArchiveView;
-use factory_core::views::project_board_view::ProjectBoardListView;
-use factory_core::views::task_view::TaskListView;
+use factory_core::views::task_view::{TaskListView, TaskView};
 
-pub fn run(client: &Client, waiting: bool) -> Result<TaskListView, CliError> {
-    client.query(Query::List { waiting })
+/// The project's open tasks, and with `ended` those that ended in the last
+/// 3 days too.
+pub fn run(client: &Client, waiting: bool, ended: bool) -> Result<TaskListView, CliError> {
+    let list: TaskListView = client.query(Query::List { waiting })?;
+    Ok(if ended {
+        list
+    } else {
+        TaskListView {
+            tasks: list.tasks.into_iter().filter(is_open).collect(),
+            ..list
+        }
+    })
 }
 
-/// Lists the tasks of every project.
-pub fn run_all(client: &Client, waiting: bool) -> Result<ProjectBoardListView, CliError> {
-    client.query(Query::ListAll { waiting })
+/// The text of a list: one short row per task.
+pub fn rows(list: &TaskListView, console: &Console) -> String {
+    if list.tasks.is_empty() && list.waiting_only {
+        return "no task is waiting on you\n".to_string();
+    }
+    if list.tasks.is_empty() {
+        return "no tasks; add one with `factory add \"<description>\"`\n".to_string();
+    }
+    row_lines(&list.tasks, &console.style, console.clock.as_ref())
+        .into_iter()
+        .map(|row| row + "\n")
+        .collect()
+}
+
+/// One row per task: `#29  planning  needs you · 18m  Phone CLI`.
+pub fn row_lines(tasks: &[TaskView], style: &Style, clock: &dyn Clock) -> Vec<String> {
+    let name = |task: &TaskView| task.number.map_or(task.slug.clone(), |n| format!("#{n}"));
+    let labels: Vec<_> = tasks
+        .iter()
+        .map(|task| waiting_label(task, clock))
+        .collect();
+    let width_of = |texts: Vec<usize>| texts.into_iter().max().unwrap_or(0);
+    let names = width_of(
+        tasks
+            .iter()
+            .map(|task| name(task).chars().count())
+            .collect(),
+    );
+    let phases = width_of(
+        tasks
+            .iter()
+            .map(|task| task.phase.chars().count())
+            .collect(),
+    );
+    let waits = width_of(
+        labels
+            .iter()
+            .map(|(label, _)| label.chars().count())
+            .collect(),
+    );
+    tasks
+        .iter()
+        .zip(labels)
+        .map(|(task, (label, tone))| {
+            let used = names + phases + waits + 6;
+            let title = task.title.as_deref().unwrap_or(&task.slug);
+            let padding = " ".repeat(waits - label.chars().count());
+            let label = match tone {
+                Some(tone) => style.paint(tone, &label),
+                None => label,
+            };
+            format!(
+                "{:<names$}  {:<phases$}  {label}{padding}  {}",
+                name(task),
+                task.phase,
+                style.cut(used, title),
+            )
+        })
+        .collect()
+}
+
+/// A task that is neither closed nor cancelled.
+pub fn is_open(task: &TaskView) -> bool {
+    !matches!(task.phase.as_str(), "closed" | "cancelled")
 }
 
 /// The project's archived tasks, a page at a time.
@@ -61,36 +135,6 @@ mod tests {
     use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
     use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
     use factory_core::views::task_view::TaskView;
-
-    #[test]
-    fn it_should_leave_archived_tasks_out_of_every_project() {
-        let home = tempfile::tempdir().unwrap();
-        initialise_project(home.path(), "todo-cli", "/code/todo-cli");
-        let backlog = some_task();
-        save(
-            home.path(),
-            "todo-cli",
-            &[
-                backlog.clone(),
-                ended("old-merge", Phase::Closed, "closed", 7),
-            ],
-        );
-
-        let response = run_all(&client_outside(home.path(), None), false);
-
-        assert_eq!(
-            response,
-            Ok(ProjectBoardListView {
-                projects: vec![board(
-                    "todo-cli",
-                    "/code/todo-cli",
-                    vec![TaskView::from(backlog)],
-                    None
-                )],
-                waiting_only: false,
-            })
-        );
-    }
 
     #[test]
     fn it_should_list_the_archived_tasks_as_text() {
@@ -200,7 +244,7 @@ mod tests {
         };
         task_repository(&dir, &[newer.clone(), older.clone()]);
 
-        let response = run(&client(&dir), false);
+        let response = run(&client(&dir), false, false);
 
         assert_eq!(
             response,
@@ -239,7 +283,7 @@ mod tests {
             ],
         );
 
-        let response = run(&client(&dir), true);
+        let response = run(&client(&dir), true, false);
 
         assert_eq!(
             response,
@@ -255,7 +299,10 @@ mod tests {
     fn it_should_list_nothing_if_there_are_no_tasks() {
         let dir = TestFactoryDir::new();
 
-        assert_eq!(run(&client(&dir), false), Ok(TaskListView::all(vec![])));
+        assert_eq!(
+            run(&client(&dir), false, false),
+            Ok(TaskListView::all(vec![]))
+        );
     }
 
     #[test]
@@ -263,7 +310,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         task_repository(&dir, &[task_in(Phase::Closed)]);
 
-        let response = run(&client(&dir), true);
+        let response = run(&client(&dir), true, false);
 
         assert_eq!(response, Ok(TaskListView::waiting(vec![])));
         assert_eq!(response.unwrap().to_string(), "no task is waiting on you\n");
@@ -277,9 +324,9 @@ mod tests {
         let locks = TaskLocks::new(dir.paths());
 
         let held = locks.try_acquire_run(&slug()).unwrap();
-        let busy = run(&client(&dir), false);
+        let busy = run(&client(&dir), false, false);
         drop(held);
-        let idle_again = run(&client(&dir), false);
+        let idle_again = run(&client(&dir), false, false);
 
         let running = TaskSummary {
             agent_running: true,
@@ -323,7 +370,7 @@ mod tests {
         );
         task_repository(&dir, std::slice::from_ref(&task));
 
-        let response = run(&client(&dir), false);
+        let response = run(&client(&dir), false, false);
 
         assert_eq!(
             response,
@@ -333,139 +380,5 @@ mod tests {
                 ..idle(task)
             }]))
         );
-    }
-
-    #[test]
-    fn it_should_list_the_tasks_of_every_project() {
-        let home = tempfile::tempdir().unwrap();
-        initialise_project(home.path(), "api", "/code/api");
-        initialise_project(home.path(), "todo-cli", "/code/todo-cli");
-        let backlog = some_task();
-        let building = Task {
-            slug: TaskSlug::new("json-output").unwrap(),
-            ..task_in(Phase::Building)
-        };
-        save(
-            home.path(),
-            "todo-cli",
-            &[backlog.clone(), building.clone()],
-        );
-
-        let response = run_all(&client_outside(home.path(), None), false);
-
-        assert_eq!(
-            response,
-            Ok(ProjectBoardListView {
-                projects: vec![
-                    board("api", "/code/api", vec![], None),
-                    board(
-                        "todo-cli",
-                        "/code/todo-cli",
-                        vec![TaskView::from(backlog), TaskView::from(building)],
-                        None
-                    ),
-                ],
-                waiting_only: false,
-            })
-        );
-    }
-
-    #[test]
-    fn it_should_list_only_the_waiting_tasks_of_every_project() {
-        let home = tempfile::tempdir().unwrap();
-        initialise_project(home.path(), "todo-cli", "/code/todo-cli");
-        let backlog = some_task();
-        let building = Task {
-            slug: TaskSlug::new("json-output").unwrap(),
-            ..task_in(Phase::Building)
-        };
-        save(home.path(), "todo-cli", &[backlog.clone(), building]);
-
-        let response = run_all(&client_outside(home.path(), None), true);
-
-        assert_eq!(
-            response,
-            Ok(ProjectBoardListView {
-                projects: vec![board(
-                    "todo-cli",
-                    "/code/todo-cli",
-                    vec![TaskView::from(backlog)],
-                    None
-                )],
-                waiting_only: true,
-            })
-        );
-    }
-
-    #[test]
-    fn it_should_list_the_other_projects_if_one_cannot_be_read() {
-        let home = tempfile::tempdir().unwrap();
-        initialise_project(home.path(), "api", "/code/api");
-        initialise_project(home.path(), "todo-cli", "/code/todo-cli");
-        let tasks_dir = home.path().join("api").join("tasks");
-        fs::write(&tasks_dir, "not a folder").unwrap();
-        save(home.path(), "todo-cli", &[some_task()]);
-
-        let response = run_all(&client_outside(home.path(), None), false);
-
-        assert_eq!(
-            response,
-            Ok(ProjectBoardListView {
-                projects: vec![
-                    board(
-                        "api",
-                        "/code/api",
-                        vec![],
-                        Some(&format!(
-                            "could not read {}: Not a directory (os error 20)",
-                            tasks_dir.display()
-                        ))
-                    ),
-                    board(
-                        "todo-cli",
-                        "/code/todo-cli",
-                        vec![TaskView::from(some_task())],
-                        None
-                    ),
-                ],
-                waiting_only: false,
-            })
-        );
-    }
-
-    #[test]
-    fn it_should_fail_to_list_every_project_with_a_project() {
-        let home = tempfile::tempdir().unwrap();
-        initialise_project(home.path(), "todo-cli", "/code/todo-cli");
-
-        let response = run_all(&client_outside(home.path(), Some("todo-cli")), false);
-
-        assert_eq!(
-            response,
-            Err(CliError::new(
-                ErrorCode::InvalidInput,
-                "--all lists every project; it cannot be combined with --project"
-            ))
-        );
-    }
-
-    fn board(
-        name: &str,
-        repository: &str,
-        tasks: Vec<TaskView>,
-        error: Option<&str>,
-    ) -> ProjectBoardView {
-        ProjectBoardView {
-            name: name.to_string(),
-            repository: repository.to_string(),
-            readiness: without_playbooks(),
-            tasks,
-            error: error.map(String::from),
-        }
-    }
-
-    fn save(home: &Path, name: &str, tasks: &[Task]) {
-        let repository = FileTaskRepository::new(FactoryPaths::at("/code", home.join(name)));
-        tasks.iter().for_each(|task| repository.save(task).unwrap());
     }
 }

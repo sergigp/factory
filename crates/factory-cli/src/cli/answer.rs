@@ -1,11 +1,17 @@
 use std::path::PathBuf;
 
 use super::client::Client;
+use super::console::Console;
 use super::error::CliError;
+use super::fzf_picker::Choice;
 use super::image_file::ImageFile;
+use super::outcome_line::name_of;
 use factory_core::api::command::{Command, FindingDecision, QuestionAnswer};
+use factory_core::api::query::Query;
 use factory_core::domain::finding::finding_id::FindingId;
 use factory_core::domain::question::question_id::QuestionId;
+use factory_core::views::finding_view::FindingListView;
+use factory_core::views::question_view::QuestionListView;
 use factory_core::views::task_view::TaskView;
 
 /// One argument a human typed after the task.
@@ -39,6 +45,138 @@ pub fn run(
         decisions: said.iter().filter_map(Said::decision).collect(),
         comment: (!comment.is_empty()).then_some(comment),
     })
+}
+
+/// The key of the entry that asks for the human's own words.
+const OWN: &str = "-own";
+/// The key of the recommendation of an open-ended question.
+const RECOMMENDED: &str = "-recommended";
+/// What a finding awaiting a decision can be decided.
+const DECISIONS: [&str; 3] = ["fix", "leave", "plan"];
+
+/// Asks every open question and undecided finding, then a comment: the
+/// arguments `run` takes (`Q1=a`, `F2=fix`, comment). None when cancelled.
+pub fn ask(
+    client: &Client,
+    console: &Console,
+    task: &str,
+) -> Result<Option<Vec<String>>, CliError> {
+    let Some(picker) = &console.picker else {
+        return Ok(None);
+    };
+    let questions: QuestionListView = client.query(Query::QuestionList {
+        task: task.to_string(),
+        open: true,
+    })?;
+    let findings: FindingListView = client.query(Query::FindingList {
+        task: task.to_string(),
+        markdown: false,
+    })?;
+    let mut said = Vec::new();
+    for question in questions.questions.iter().filter(|q| q.status == "open") {
+        let mut header = format!("{}  {}", question.id, question.question);
+        if let Some(context) = &question.context {
+            header.push_str(&format!("\nwhy: {context}"));
+        }
+        let choices = if question.options.is_empty() {
+            vec![Choice {
+                key: RECOMMENDED.to_string(),
+                label: format!("{} (recommended)", question.recommendation),
+            }]
+        } else {
+            let mut options: Vec<_> = question.options.iter().collect();
+            options.sort_by_key(|option| option.key != question.recommendation);
+            options
+                .into_iter()
+                .map(|option| Choice {
+                    key: option.key.clone(),
+                    label: format!(
+                        "{}) {}{}",
+                        option.key,
+                        option.text,
+                        if option.key == question.recommendation {
+                            " (recommended)"
+                        } else {
+                            ""
+                        }
+                    ),
+                })
+                .collect()
+        };
+        let choices = [choices, vec![own_answer()]].concat();
+        let Some(picked) = picker.pick(&header, &choices)? else {
+            return Ok(None);
+        };
+        let answer = match picked.as_str() {
+            OWN => match console.prompt.ask(&format!("{} answer: ", question.id))? {
+                Some(text) if !text.trim().is_empty() => text,
+                _ => return Ok(None),
+            },
+            RECOMMENDED => question.recommendation.clone(),
+            key => key.to_string(),
+        };
+        said.push(format!("{}={answer}", question.id));
+    }
+    for finding in findings
+        .findings
+        .iter()
+        .filter(|finding| finding.status == "needs-decision")
+    {
+        let mut header = format!("{}  {}", finding.id, finding.summary);
+        if let Some(risk) = &finding.risk {
+            header.push_str(&format!("\nrisk: {risk}"));
+        }
+        let mut decisions = DECISIONS.to_vec();
+        decisions.sort_by_key(|decision| Some(*decision) != finding.recommendation.as_deref());
+        let choices: Vec<Choice> = decisions
+            .into_iter()
+            .map(|decision| Choice {
+                key: decision.to_string(),
+                label: if Some(decision) == finding.recommendation.as_deref() {
+                    format!("{decision} (recommended)")
+                } else {
+                    decision.to_string()
+                },
+            })
+            .collect();
+        let Some(picked) = picker.pick(&header, &choices)? else {
+            return Ok(None);
+        };
+        said.push(format!("{}={picked}", finding.id));
+    }
+    if let Some(comment) = console.prompt.ask("comment (enter for none): ")? {
+        if !comment.trim().is_empty() {
+            said.push(comment);
+        }
+    }
+    Ok(Some(said))
+}
+
+fn own_answer() -> Choice {
+    Choice {
+        key: OWN.to_string(),
+        label: "own answer…".to_string(),
+    }
+}
+
+/// `#29 answered Q1, Q2 · planning resumes` / `· still blocked: <reason>`.
+pub fn text(task: &TaskView, said: &[String], console: &Console) -> String {
+    let ids: Vec<&str> = said
+        .iter()
+        .filter_map(|text| text.split_once('=').map(|(id, _)| id))
+        .filter(|id| QuestionId::new(id).is_ok() || FindingId::new(id).is_ok())
+        .collect();
+    let answered = if ids.is_empty() {
+        "answered".to_string()
+    } else {
+        format!("answered {}", ids.join(", "))
+    };
+    let outcome = match &task.blocked {
+        Some(reason) => format!("still blocked: {reason}"),
+        None => format!("{} resumes", task.phase),
+    };
+    let line = format!("{} {answered} · {outcome}", name_of(task));
+    console.style.wrap(2, &line).join("\n") + "\n"
 }
 
 impl Said {
