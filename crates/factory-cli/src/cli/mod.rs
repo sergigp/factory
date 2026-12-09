@@ -403,10 +403,14 @@ pub enum Commands {
 
 #[derive(Debug, Subcommand)]
 pub enum SchedulerCommands {
-    /// Show whether the scheduler is paused, the agents at work and the
-    /// tasks that wait for one.
+    /// Show the scheduler and what waits for it.
+    ///
+    /// Whether the scheduler is paused, the agents at work and the tasks
+    /// that wait for one.
     Status,
-    /// Stop starting agents. The ones at work finish their phase.
+    /// Stop starting agents.
+    ///
+    /// The ones at work finish their phase.
     Pause,
     /// Start agents again.
     Resume,
@@ -500,4 +504,76 @@ pub struct QuestionArgs {
     /// open-ended question.
     #[arg(long)]
     pub recommendation: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    fn verbs(help: &str) -> Vec<String> {
+        help.lines()
+            .skip_while(|line| !line.starts_with("Commands:"))
+            .skip(1)
+            .take_while(|line| !line.is_empty())
+            .filter_map(|line| line.split_whitespace().next().map(String::from))
+            .collect()
+    }
+
+    #[test]
+    fn it_should_hide_agent_verbs_from_the_top_level_help() {
+        let mut command = Cli::command();
+        let top = verbs(&command.render_help().to_string());
+        let question = verbs(
+            &command
+                .find_subcommand_mut("question")
+                .unwrap()
+                .render_help()
+                .to_string(),
+        );
+        let finding = verbs(
+            &command
+                .find_subcommand_mut("finding")
+                .unwrap()
+                .render_help()
+                .to_string(),
+        );
+
+        let agents = ["report", "gate", "advance", "instructions", "comment"];
+        assert!(
+            agents.iter().all(|verb| !top.contains(&verb.to_string())),
+            "{top:?}"
+        );
+        assert!(top.contains(&"status".to_string()) && top.contains(&"attach".to_string()));
+        assert_eq!(question, ["list", "help"]);
+        assert_eq!(finding, ["list", "help"]);
+    }
+
+    #[test]
+    fn it_should_keep_every_verb_summary_short() {
+        fn summaries(command: &clap::Command, path: &str) -> Vec<(String, String)> {
+            command
+                .get_subcommands()
+                .filter(|sub| !sub.is_hide_set() && sub.get_name() != "help")
+                .flat_map(|sub| {
+                    let name = format!("{path} {}", sub.get_name());
+                    let about = sub.get_about().map(|about| about.to_string());
+                    [(name.clone(), about.unwrap_or_default())]
+                        .into_iter()
+                        .chain(summaries(sub, &name))
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        }
+
+        let long: Vec<(String, String)> = summaries(&Cli::command(), "factory")
+            .into_iter()
+            .filter(|(_, about)| {
+                about.is_empty() || about.chars().count() > 45 || about.contains('\n')
+            })
+            .collect();
+
+        assert_eq!(long, vec![]);
+    }
 }

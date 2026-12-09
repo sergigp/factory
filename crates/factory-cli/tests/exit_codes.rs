@@ -209,6 +209,20 @@ fn it_should_fail_to_sort_a_list_that_is_not_archived_as_a_usage_error() {
     );
 }
 
+#[test]
+fn it_should_fail_without_a_task_off_a_terminal_as_a_usage_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+
+    let (code, stdout, stderr) = printed(factory.run(&server, &["status"]));
+
+    assert_eq!(
+        (code, stdout, stderr.contains("<TASK>")),
+        (Some(2), String::new(), true)
+    );
+}
+
 /// The exit status, what was printed and what was printed as an error.
 fn printed(output: Output) -> (Option<i32>, String, String) {
     (

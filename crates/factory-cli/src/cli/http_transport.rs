@@ -800,6 +800,52 @@ mod tests {
     }
 
     #[test]
+    fn it_should_read_a_followed_log_until_its_end() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[task_in(Phase::Building)]);
+        let logs = dir.paths().agent_logs_dir(&slug());
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(
+            logs.join("20260102T000000Z-building.jsonl"),
+            "one\ntwo\nthree\n",
+        )
+        .unwrap();
+        let server = serve(api(&dir));
+
+        let lines = transport(&server)
+            .log_lines(&here(&dir), SLUG, 2)
+            .unwrap()
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            lines,
+            vec![
+                Ok(LogLine::Line("two".to_string())),
+                Ok(LogLine::Line("three".to_string())),
+                Ok(LogLine::End),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_follow_a_task_with_no_log() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[task_in(Phase::Building)]);
+        let server = serve(api(&dir));
+
+        let followed = transport(&server)
+            .log_lines(&here(&dir), SLUG, 20)
+            .map(|_| ());
+
+        assert_eq!(
+            followed.map_err(|error| error.code),
+            Err(CliErrorCode::Known(ErrorCode::LogNotFound))
+        );
+    }
+
+    #[test]
     fn it_should_initialise_the_repository_of_the_directory_through_a_server() {
         let dir = TestFactoryDir::new();
         let configs = TomlConfigRepository::new(dir.paths());
