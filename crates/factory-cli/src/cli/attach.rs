@@ -137,12 +137,8 @@ fn header(task: &TaskView, console: &Console) -> String {
 }
 
 /// What a move of the task changes: its phase and who it waits on.
-fn state_of(task: &TaskView) -> (String, String, bool) {
-    (
-        task.phase.clone(),
-        task.waits_on.clone(),
-        task.agent_running,
-    )
+fn state_of(task: &TaskView) -> (String, String) {
+    (task.phase.clone(), task.waits_on.clone())
 }
 
 fn printed(line: &TranscriptLine, console: &Console) -> String {
@@ -272,6 +268,51 @@ mod tests {
             "{}",
             printed.text()
         );
+    }
+
+    #[test]
+    fn it_should_print_a_move_once_if_only_the_agent_stops() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(waiting_on_an_agent(), 29)]);
+        let (release, script) = writes_then_waits(concat!(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#,
+            "\n"
+        ));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![script]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let client = client_of(&server, here(&dir));
+        crate::cli::run::run(&client, SLUG.to_string()).unwrap();
+        let printed = Printed::default();
+        let mut out = printed.clone();
+        let watcher = printed.clone();
+        let (address, project) = (server.addresses()[0].to_string(), here(&dir));
+        let moving = std::thread::spawn(move || {
+            let address = ServerAddress::new(&address, AddressSource::Variable);
+            let reporter = Client::new(Box::new(HttpTransport::new(address)), project);
+            watcher.wait_for("Bash: cargo test");
+            report::run(
+                &reporter,
+                SLUG.to_string(),
+                "needs-human".to_string(),
+                Some("why".to_string()),
+                RiskInput::default(),
+            )
+            .unwrap();
+            watcher.wait_for("→ planning");
+            release.send(()).unwrap();
+        });
+
+        run(&client, &console(), SLUG.to_string(), false, &mut out).unwrap();
+
+        moving.join().unwrap();
+        let moves: Vec<String> = printed
+            .text()
+            .lines()
+            .filter(|line| line.starts_with('→'))
+            .map(String::from)
+            .collect();
+        assert_eq!(moves, vec!["→ planning · needs you · <1m".to_string()]);
     }
 
     #[test]
