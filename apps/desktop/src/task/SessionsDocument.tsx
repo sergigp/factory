@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Task, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { useNow } from "../app/time";
@@ -7,9 +6,8 @@ import { useScheduler } from "../app/use-scheduler";
 import { historySentence } from "../board/history-sentence";
 import { sessionSentence } from "../board/session-sentence";
 import { schedulerLine } from "../board/task-status";
-import { CheckList } from "./ChecksPanel";
 import { When } from "./When";
-import { TextLink } from "../ui/TextLink";
+import { PhaseBadge } from "../ui/PhaseBadge";
 
 /** What happened to the task and what the factory did with it, latest
  * first, under a line on where it stands with the scheduler. A scheduler
@@ -33,48 +31,24 @@ export function SessionsDocument({ task, timeline }: { task: Task; timeline: Loa
     <>
       <h2>Sessions and logs</h2>
       {line && <p className={line.danger ? "notice danger" : "muted"}>{line.text}</p>}
-      <ul className="rows" aria-label="Timeline">
-        {timeline.value.toReversed().map((entry, index) =>
-          entry.kind === "gate" ? (
-            <GateRound key={index} round={entry} now={now} />
-          ) : (
-            <li key={index}>
-              <When at={entry.at} now={now} />
-              <span className={entry.kind === "run-failed" ? "grow tone-danger" : "grow"}>
-                {sentence(entry, task.agent_running && entry === newest, now)}
-              </span>
-              {entry.kind === "session" && (
-                <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug: task.slug, log: entry.log })}>
-                  Open log
-                </button>
-              )}
-            </li>
-          ),
-        )}
+      <ul className="rows timeline" aria-label="Timeline">
+        {timeline.value.toReversed().map((entry, index) => (
+          <li key={index}>
+            <When at={entry.at} now={now} />
+            <span className="timeline-phase">
+              <PhaseBadge phase={entry.phase} />
+            </span>
+            <span className={entry.kind === "run-failed" || (entry.kind === "gate" && !entry.passed) ? "grow tone-failure" : "grow"}>
+              {sentence(entry, task.agent_running && entry === newest, now)}
+            </span>
+            {entry.kind === "session" && (
+              <button type="button" className="button tiny" onClick={() => app.show({ name: "log", slug: task.slug, log: entry.log })}>
+                Open log
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
-    </>
-  );
-}
-
-/** A gate round, closed when shown: opened, its checks and the output of
- * the ones that failed. */
-export function GateRound({ round, now }: { round: Extract<TimelineEntry, { kind: "gate" }>; now: Date }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <li>
-        <When at={round.at} now={now} />
-        <span className="grow">
-          <TextLink aria-expanded={open} onClick={() => setOpen(!open)}>
-            {sentence(round, false, now)}
-          </TextLink>
-        </span>
-      </li>
-      {open && (
-        <li className="row-detail">
-          <CheckList checks={round.checks} />
-        </li>
-      )}
     </>
   );
 }

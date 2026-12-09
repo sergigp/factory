@@ -4,6 +4,7 @@ import { useApp } from "../app/app-context";
 import { useFactory } from "../app/factory-context";
 import { sendAnswer } from "../app/moves";
 import { count } from "../board/count";
+import { InlineCode } from "../ui/InlineCode";
 
 const DECISIONS: { value: Decision; label: string }[] = [
   { value: "fix", label: "Fix it" },
@@ -59,13 +60,13 @@ export function FindingsPanel({ task, findings, onDone }: { task: Task; findings
       {waiting.map((finding) => (
         <fieldset key={finding.id} className="question">
           <legend>
-            <span className="muted">{finding.id}</span> · {finding.summary}
+            <span className="muted">{finding.id}</span> · <InlineCode text={finding.summary} />
           </legend>
           <p className="meta">
             <span className={`badge severity-${finding.severity}`}>{capital(finding.severity)}</span>
             <span className="muted">{capital(finding.category)}</span>
-            <span className="mono muted">{finding.location}</span>
           </p>
+          {finding.location !== "" && <code className="code-line">{finding.location}</code>}
           {finding.risk && (
             <p>
               <span className="strong">At stake:</span> {finding.risk}
@@ -103,12 +104,13 @@ export function FindingsPanel({ task, findings, onDone }: { task: Task; findings
           {backToPlanning ? "A plan change sends the task back to Planning." : "A fresh agent applies your decisions."}
         </span>
       </div>
-      <FindingsTable findings={findings.filter((finding) => finding.status !== "needs-decision")} title="Already settled" />
+      <FindingsList findings={findings.filter((finding) => finding.status !== "needs-decision")} title="Already settled" />
     </form>
   );
 }
 
-export function FindingsTable({ findings, title }: { findings: Finding[]; title: string }) {
+/** Findings as a list: each with its severity and status as chips, what it found, and where as code. */
+export function FindingsList({ findings, title }: { findings: Finding[]; title: string }) {
   if (findings.length === 0) {
     return null;
   }
@@ -117,32 +119,22 @@ export function FindingsTable({ findings, title }: { findings: Finding[]; title:
       <h2>
         {title} · {findings.length}
       </h2>
-      <div className="scroll-x">
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">Id</th>
-              <th scope="col">Severity</th>
-              <th scope="col">Category</th>
-              <th scope="col">Where</th>
-              <th scope="col">Finding</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {findings.map((finding) => (
-              <tr key={finding.id}>
-                <td className="muted">{finding.id}</td>
-                <td>{capital(finding.severity)}</td>
-                <td>{capital(finding.category)}</td>
-                <td className="mono">{finding.location}</td>
-                <td>{finding.summary}</td>
-                <td>{STATUS_LABELS[finding.status]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="finding-list" aria-label={title}>
+        {findings.map((finding) => (
+          <li key={finding.id} className="finding">
+            <p className="meta">
+              <span className="muted">{finding.id}</span>
+              <span className={`badge severity-${finding.severity}`}>{capital(finding.severity)}</span>
+              <span className={`chip status-${finding.status}`}>{STATUS_LABELS[finding.status]}</span>
+              <span className="muted">{capital(finding.category)}</span>
+            </p>
+            <p className="finding-summary">
+              <InlineCode text={finding.summary} />
+            </p>
+            {finding.location !== "" && <code className="code-line">{finding.location}</code>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

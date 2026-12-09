@@ -29,7 +29,7 @@ export function StateCard({
 }) {
   const standing = <StandingCard task={detail.task} readiness={readiness} queued={queued} need={need} />;
   if (detail.task.phase === "closed" || detail.task.phase === "cancelled") {
-    return <ClosedCard detail={detail} source={detail.plan_source} />;
+    return <ClosedCard detail={detail} />;
   }
   if (detail.task.archived === true) {
     return standing;

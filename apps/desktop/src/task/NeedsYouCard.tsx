@@ -11,6 +11,7 @@ import { FindingsPanel } from "./FindingsPanel";
 import { PlanGapPanel } from "./PlanGapPanel";
 import { ApproveButton, OpenPullRequest, PublishedActions } from "./PullRequestActions";
 import { QuestionsPanel } from "./QuestionsPanel";
+import { RouteLine } from "./RouteLine";
 import { askedLine, needsYouHeading } from "./state-card-text";
 import type { TaskDocument } from "./task-documents";
 
@@ -41,6 +42,7 @@ export function NeedsYouCard({ detail, need, onShowDocument, onDone }: { detail:
       {need === "approve" && (
         <>
           <p>The pull request is green and needs a person's approval.</p>
+          <RouteLine task={task} />
           <div className="actions">
             <ApproveButton task={task} label="Approve" primary />
             <OpenPullRequest task={task} />

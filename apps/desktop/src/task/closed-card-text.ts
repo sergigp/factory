@@ -1,19 +1,17 @@
-import type { HistoryEntry, Phase, PlanSource, TaskDetail } from "../api/factory";
+import type { HistoryEntry, Phase, TaskDetail } from "../api/factory";
 import { lasted, shortDate, timeOfDay } from "../app/time";
 import { count } from "../board/count";
+import { routeName } from "./route-text";
 import { dollars, phaseUsage } from "./usage";
 
 /** The moves to closed that follow a merge: the factory's, one outside it, or the human's. */
 const MERGING_EVENTS = ["merged", "merged outside", "closed"];
 
-/** How the factory's merge method reads. */
-const METHODS: Record<string, string> = { squash: "squashed", merge: "merged", rebase: "rebased" };
-
 export interface ClosedOutcome {
   readonly kind: "merged" | "closed" | "cancelled";
   /** "✓ Merged", "Closed", "✕ Cancelled". */
   readonly title: string;
-  /** "7 Dec 16:30 · squashed into main · worktree and branch removed", "by you · 6 Dec · branch kept". */
+  /** "7 Dec 16:30", "by you · 6 Dec · branch kept". */
   readonly line: string;
 }
 
@@ -36,7 +34,7 @@ export function isMerged({ task, history }: TaskDetail): boolean {
   return task.pull_request_status?.state === "merged" || (task.phase === "closed" && event !== undefined && MERGING_EVENTS.includes(event));
 }
 
-export function closedOutcome(detail: TaskDetail, source: PlanSource | undefined): ClosedOutcome {
+export function closedOutcome(detail: TaskDetail): ClosedOutcome {
   const { task, history } = detail;
   const ending = endEntry(history, task.phase);
   const at = ending?.at ?? task.updated_at;
@@ -45,20 +43,16 @@ export function closedOutcome(detail: TaskDetail, source: PlanSource | undefined
     return { kind: "cancelled", title: "✕ Cancelled", line: `by you · ${shortDate(at)}${kept}` };
   }
   const when = `${shortDate(at)} ${timeOfDay(at)}`;
-  if (!isMerged(detail)) {
-    return { kind: "closed", title: "Closed", line: when };
-  }
-  const method = (ending?.event === "merged" && METHODS[ending.note ?? ""]) || "merged";
-  const into = source?.branch ? ` into ${source.branch}` : "";
-  return { kind: "merged", title: "✓ Merged", line: `${when} · ${method}${into} · worktree and branch removed` };
+  return isMerged(detail) ? { kind: "merged", title: "✓ Merged", line: when } : { kind: "closed", title: "Closed", line: when };
 }
 
-/** Agent time, cost, and findings ("9 findings" / "all decided") when there are some. */
-export function closedFigures({ sessions, findings }: TaskDetail): readonly ClosedFigure[] {
+/** Agent time, cost, the route ("Merges alone"), and findings ("9 findings" / "all decided"), each when there is one. */
+export function closedFigures({ task, sessions, findings }: TaskDetail): readonly ClosedFigure[] {
   const total = phaseUsage(sessions).at(-1);
   return [
     { value: lasted(total?.seconds ?? 0), label: "agent time" },
     { value: `${dollars(total?.costUsd ?? 0)}${total && total.withoutCost > 0 ? "+" : ""}`, label: "cost" },
+    ...(task.route ? [{ value: routeName(task.route.kind), label: task.route.set_by_person ? "route, set by you" : "route" }] : []),
     ...(findings.length > 0 ? [{ value: count(findings.length, "finding"), label: "all decided" }] : []),
   ];
 }

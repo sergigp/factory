@@ -1,32 +1,44 @@
 import type { AgentSession } from "../api/factory";
 import { lasted } from "../app/time";
-import { phaseLabel } from "../board/phase-label";
+import { PhaseBadge } from "../ui/PhaseBadge";
 import { dollars, phaseUsage, tokenCount, type PhaseUsage } from "./usage";
 
-/** The document "Cost and tokens": what the task's agents used, per phase and in total; nothing without sessions. */
+/** The document "Cost and tokens": what the task's agents used, a row per phase and the total; nothing without sessions. */
 export function UsageSection({ sessions }: { sessions: AgentSession[] }) {
   const rows = phaseUsage(sessions);
   if (rows.length === 0) {
     return null;
   }
   return (
-    <section className="field">
+    <>
       <h2>Cost and tokens</h2>
-      <ol className="usage">
-        {rows.map((row) => (
-          <li key={row.phase}>
-            <span className="usage-head">
-              <span className="strong">{row.phase === "total" ? "Total" : phaseLabel(row.phase)}</span>
-              {` · ${lasted(row.seconds)} · `}
-              <Cost row={row} />
-            </span>
-            <span className="usage-tokens small muted">
-              {`${tokenCount(row.outputTokens)} output · ${tokenCount(row.cacheWriteTokens)} cache write`}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
+      <div className="scroll-x">
+        <table className="table usage-table">
+          <thead>
+            <tr>
+              <th scope="col">Phase</th>
+              <th scope="col" className="number">Agent time</th>
+              <th scope="col" className="number">Cost</th>
+              <th scope="col" className="number">Output tokens</th>
+              <th scope="col" className="number">Cache write</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.phase} className={row.phase === "total" ? "total" : undefined}>
+                <th scope="row">{row.phase === "total" ? "Total" : <PhaseBadge phase={row.phase} />}</th>
+                <td className="number">{lasted(row.seconds)}</td>
+                <td className="number">
+                  <Cost row={row} />
+                </td>
+                <td className="number">{tokenCount(row.outputTokens)}</td>
+                <td className="number">{tokenCount(row.cacheWriteTokens)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

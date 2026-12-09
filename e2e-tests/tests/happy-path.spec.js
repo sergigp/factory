@@ -29,7 +29,7 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   await expect(planned.getByText('Planning', { exact: true }).first()).toHaveCSS('background-color', 'rgb(236, 227, 250)')
   await activityRows.first().getByRole('button', { name: /#1 / }).click()
   await expect(page.getByRole('region', { name: 'Not started' })).toBeHidden()
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: '‹ Board' }).click()
+  await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Board/ }).click()
 
   // The planner asks; the task waits on the human.
   const waiting = page.getByRole('region', { name: 'Needs you' })
@@ -89,8 +89,8 @@ test('a task goes from the board to a pull request the factory merges, and is cl
   })
   await outcome.getByRole('link', { name: 'Open PR ↗' }).click()
   expect(await page.evaluate(() => window.opened)).toBe(pull.url)
-  await page.getByRole('button', { name: 'All activity ▸' }).click()
-  const history = page.getByRole('article', { name: 'Activity' })
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Sessions and logs/ }).click()
+  const history = page.getByRole('article', { name: 'Sessions and logs' })
   await expect(history.getByText('You approved the plan.')).toBeVisible()
   await expect(history.getByText('Task added to the backlog.')).toBeVisible()
   await expect(history.getByText(/^Moved to Review/)).toBeVisible()

@@ -11,13 +11,12 @@ import { boardSections } from "../board/board-sections";
 import { needOf, type Need } from "../board/need";
 import { queueEntry } from "../board/queue-entry";
 import { TopBar } from "../board/TopBar";
-import { activityItems } from "./activity";
 import { DocumentList } from "./DocumentList";
 import { StateCard } from "./StateCard";
 import { TaskAside } from "./TaskAside";
-import { TaskBreadcrumb } from "./TaskBreadcrumb";
 import { documentAfterUpdate, documentsOf, openingDocument, type DocumentRow, type GateRound, type TaskDocument } from "./task-documents";
 import { TaskDocumentView } from "./TaskDocumentView";
+import { taskFeed } from "./task-feed";
 
 interface Props {
   slug: string;
@@ -25,7 +24,7 @@ interface Props {
   projects: ProjectBoard[];
   /** The task's project: its tasks and its readiness. */
   project: ProjectBoard;
-  /** Where the back button goes: the board, or the Archive. */
+  /** The screen the task was opened from, whose tab the top bar marks: the board, or the Archive. */
   from?: "archive";
   onProject: (name: string) => void;
 }
@@ -56,8 +55,9 @@ export function TaskScreen({ slug, projects, project, from, onProject }: Props) 
   const [specFile, setSpecFile] = useState<string | undefined>(undefined);
 
   const need = loaded && needOf(loaded.task, project.readiness, queued);
-  const activity = loaded ? activityItems(loaded) : [];
-  const rows = loaded ? documentsOf(loaded, activity, gateRounds(timeline.status === "loaded" ? timeline.value : undefined)) : [];
+  const read = timeline.status === "loaded" ? timeline.value : undefined;
+  const feed = loaded && read ? taskFeed(loaded.task, read) : [];
+  const rows = loaded ? documentsOf(loaded, feed, gateRounds(read)) : [];
   const current = need === undefined ? shown : shownAfterRead(shown, need, rows);
   if (current !== shown) {
     setShown(current);
@@ -71,7 +71,7 @@ export function TaskScreen({ slug, projects, project, from, onProject }: Props) 
 
   return (
     <div className="screen">
-      <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen="board" onProject={onProject} />
+      <TopBar projects={projects} project={project} needYou={needYou} scheduler={status} screen={from ?? "board"} onProject={onProject} />
       {detail.status === "loading" && <p className="pad muted">Loading…</p>}
       {detail.status === "failed" && (
         <div className="pad">
@@ -81,7 +81,6 @@ export function TaskScreen({ slug, projects, project, from, onProject }: Props) 
       {loaded && need !== undefined && current !== undefined && (
         <div className="split">
           <main className="split-main">
-            <TaskBreadcrumb task={loaded.task} from={from} />
             {/* Keyed by need, so a form starts fresh when the need changes. After a move here
                 the human is back on the board, where they see it land. */}
             <StateCard
@@ -99,7 +98,7 @@ export function TaskScreen({ slug, projects, project, from, onProject }: Props) 
               <TaskDocumentView
                 document={current.document}
                 detail={loaded}
-                activity={activity}
+                feed={feed}
                 timeline={timeline}
                 request={editable}
                 specFile={specFile}
@@ -107,7 +106,7 @@ export function TaskScreen({ slug, projects, project, from, onProject }: Props) 
               />
             </div>
           </main>
-          <TaskAside detail={loaded} readiness={project.readiness} queued={queued} activity={activity} onShowDocument={show} />
+          <TaskAside detail={loaded} readiness={project.readiness} queued={queued} feed={feed} onShowDocument={show} />
         </div>
       )}
     </div>

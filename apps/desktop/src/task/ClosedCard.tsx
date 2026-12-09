@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react";
-import type { PlanSource, TaskDetail } from "../api/factory";
+import type { TaskDetail } from "../api/factory";
 import { PullRequestButton } from "../board/PullRequestButton";
 import { closedFigures, closedOutcome } from "./closed-card-text";
 
 /** The state card of a closed or cancelled task: its outcome line, Open PR, and its figures. */
-export function ClosedCard({ detail, source }: { detail: TaskDetail; source: PlanSource | undefined }) {
+export function ClosedCard({ detail }: { detail: TaskDetail }) {
   const { task } = detail;
-  const outcome = closedOutcome(detail, source);
+  const outcome = closedOutcome(detail);
   return (
     <section className="card state-card closed-state" aria-label="Outcome" style={{ "--phase-edge": `var(--phase-${task.phase}-text)` } as CSSProperties}>
       <div className="outcome-head">

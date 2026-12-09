@@ -35,7 +35,7 @@ test('the board follows an agent and another client without a reload', async ({ 
   await expect(page.getByRole('article', { name: 'Proposal' }).getByRole('heading', { name: 'Plan for add-due-dates' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve plan, start building' })).toBeVisible()
 
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: '‹ Board' }).click()
+  await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Board/ }).click()
   const needsYou = page.getByRole('region', { name: 'Needs you' })
   await expect(needsYou.getByText(/^The plan waits for your approval/)).toBeVisible()
   await expect(needsYou.getByRole('button', { name: 'Build' })).toBeVisible()

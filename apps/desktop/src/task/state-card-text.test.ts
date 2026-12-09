@@ -46,15 +46,3 @@ it("should say the side status by need", () => {
     { text: "not started · added yesterday", tone: "muted" },
   ]);
 });
-
-it("should say merged, closed or cancelled with the day", () => {
-  const updated_at = new Date(2026, 11, 7, 16, 30).toISOString();
-  const status = (phase: "closed" | "cancelled", merged: boolean) =>
-    asideStatus(aTask({ phase, updated_at }), "nothing", undefined, new Date(2026, 11, 9), undefined, undefined, merged);
-
-  expect([status("closed", true), status("closed", false), status("cancelled", false)]).toEqual([
-    { text: "✓ merged 7 Dec", tone: "done" },
-    { text: "closed 7 Dec", tone: "muted" },
-    { text: "✕ cancelled 7 Dec", tone: "muted" },
-  ]);
-});

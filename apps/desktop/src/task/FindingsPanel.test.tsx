@@ -36,11 +36,11 @@ it("should show the findings already settled", async () => {
 
   await openTask(user, PRIORITY);
 
-  const settled = screen.getByRole("heading", { name: "Already settled · 3" }).closest("section");
-  expect(within(settled!).getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
-    "F1MediumTeststests/sort.rs:8No test for an empty listFixed",
-    "F3LowConventionssrc/todo.rs:12Public field should be a methodFixed",
-    "F5LowConventionssrc/cli/list.rs:30Magic number for column widthLeft",
+  const settled = screen.getByRole("list", { name: "Already settled" });
+  expect(within(settled).getAllByRole("listitem").map((finding) => finding.textContent)).toEqual([
+    "F1MediumFixedTestsNo test for an empty listtests/sort.rs:8",
+    "F3LowFixedConventionsPublic field should be a methodsrc/todo.rs:12",
+    "F5LowLeftConventionsMagic number for column widthsrc/cli/list.rs:30",
   ]);
 });
 
@@ -51,10 +51,10 @@ it("should show a finding of a status the app does not know as settled, with not
 
   await openTask(user, PRIORITY);
 
-  const settled = screen.getByRole("heading", { name: "Already settled · 4" }).closest("section");
-  expect([decisions().map(([summary]) => summary), within(settled!).getAllByRole("row").at(-1)?.textContent]).toEqual([
+  const settled = screen.getByRole("list", { name: "Already settled" });
+  expect([decisions().map(([summary]) => summary), within(settled).getAllByRole("listitem").at(-1)?.textContent]).toEqual([
     ["F2 · Two todos with the same priority change order between runs", "F4 · The flag is --priority, the plan says --prio"],
-    "F6UnknownUnknownsrc/a.rs:1Something newUnknown",
+    "F6UnknownUnknownUnknownSomething newsrc/a.rs:1",
   ]);
 });
 

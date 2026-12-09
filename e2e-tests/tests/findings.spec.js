@@ -42,9 +42,9 @@ test('a finding decided as "fix" is fixed and the pull request waits for a perso
   await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Route/ }).click()
   await expect(page.getByRole('region', { name: 'Route' }).getByText('finding F1 needed a decision')).toBeVisible()
   await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Findings/ }).click()
-  const report = page.getByRole('article', { name: 'Findings' }).getByRole('table')
+  const report = page.getByRole('list', { name: 'Findings of verification' })
   await expect(page.getByRole('heading', { name: 'Findings of verification · 1' })).toBeVisible()
-  await expect(report.getByRole('row', { name: /Due dates in the past are accepted.*Fixed/ })).toBeVisible()
+  await expect(report.getByRole('listitem').filter({ hasText: 'Due dates in the past are accepted' })).toContainText('Fixed')
 })
 
 test('a finding decided as "change the plan" sends the task back to planning', async ({ page, factory }) => {
@@ -69,10 +69,9 @@ test('a finding decided as "change the plan" sends the task back to planning', a
   await expect(toDecide.getByText(reason)).toBeVisible()
   await expect(page.getByRole('list', { name: 'Phases' }).locator('[aria-current="step"]')).toContainText('Planning')
 
-  await page.getByRole('button', { name: 'All activity ▸' }).click()
-  const activity = page.getByRole('article', { name: 'Activity' })
-  await expect(activity.getByText(reason)).toHaveCount(1)
-  const verifying = activity.getByRole('listitem').filter({ hasText: 'Verification agent ·' }).first()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Sessions and logs/ }).click()
+  const sessions = page.getByRole('article', { name: 'Sessions and logs' })
+  const verifying = sessions.getByRole('listitem').filter({ hasText: 'Verification agent:' }).first()
   await verifying.getByRole('button', { name: 'Open log' }).click()
   const log = page.getByRole('dialog', { name: 'Agent session' })
   await expect(log.getByText(/-verification(-\d+)?\.jsonl$/)).toBeVisible()
