@@ -173,8 +173,9 @@ mod tests {
     use crate::cli::http_transport::HttpTransport;
     use crate::cli::report;
     use crate::cli::server_address::{AddressSource, ServerAddress};
+    use crate::cli::style::Style;
     use crate::cli::test_support::{
-        SLUG, api_with_agents, client_of, console, numbered, ready_for_agents, serve, slug,
+        SLUG, api_with_agents, client, client_of, console, numbered, ready_for_agents, serve, slug,
         task_in, task_repository, waiting_on_an_agent,
     };
     use factory_core::api::command::RiskInput;
@@ -188,6 +189,7 @@ mod tests {
 
     const LONG: Duration = Duration::from_secs(10);
     const TOOL_CALL: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#;
+    const FAILED_RESULT: &str = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"error[E0425]: cannot find value"}]}}"#;
 
     /// What attach prints, read by the test while attach still runs.
     #[derive(Clone, Default)]
@@ -381,6 +383,95 @@ mod tests {
             String::from_utf8(out).unwrap(),
             "no agent has worked on #29 yet\n"
         );
+    }
+
+    #[test]
+    fn it_should_fail_to_attach_without_a_server() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[numbered(task_in(Phase::Building), 29)]);
+        let mut out = Vec::new();
+
+        let result = run(&client(&dir), &console(), SLUG.to_string(), false, &mut out);
+
+        assert_eq!(
+            (result, String::from_utf8(out).unwrap()),
+            (
+                Err(CliError::new(
+                    ErrorCode::Internal,
+                    "only a factory server runs agents: there is none in this process"
+                )),
+                String::new()
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_paint_failed_results_red() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(task_in(Phase::Building), 29)]);
+        log_file(&dir, &format!("{TOOL_CALL}\n{FAILED_RESULT}\n"));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let colour = Console {
+            style: Style::new(60, true),
+            ..console()
+        };
+        let mut out = Vec::new();
+
+        run(
+            &client_of(&server, here(&dir)),
+            &colour,
+            SLUG.to_string(),
+            false,
+            &mut out,
+        )
+        .unwrap();
+
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "Bash: cargo test\n\
+             \x1b[31m  failed: error[E0425]: cannot find value\x1b[0m\n\
+             no agent runs #29 now · building · queued\n"
+        );
+    }
+
+    #[test]
+    fn it_should_print_only_raw_lines_as_json_while_the_task_moves() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(waiting_on_an_agent(), 29)]);
+        let (release, script) = writes_then_waits(concat!(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#,
+            "\n"
+        ));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![script]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let client = client_of(&server, here(&dir));
+        crate::cli::run::run(&client, SLUG.to_string()).unwrap();
+        let printed = Printed::default();
+        let mut out = printed.clone();
+        let watcher = printed.clone();
+        let (address, project) = (server.addresses()[0].to_string(), here(&dir));
+        let moving = std::thread::spawn(move || {
+            let address = ServerAddress::new(&address, AddressSource::Variable);
+            let reporter = Client::new(Box::new(HttpTransport::new(address)), project);
+            watcher.wait_for("cargo test");
+            report::run(
+                &reporter,
+                SLUG.to_string(),
+                "needs-human".to_string(),
+                Some("why".to_string()),
+                RiskInput::default(),
+            )
+            .unwrap();
+            release.send(()).unwrap();
+        });
+
+        run(&client, &console(), SLUG.to_string(), true, &mut out).unwrap();
+
+        moving.join().unwrap();
+        assert_eq!(printed.text(), format!("{TOOL_CALL}\n"));
     }
 
     #[test]

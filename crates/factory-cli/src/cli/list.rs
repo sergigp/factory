@@ -405,6 +405,19 @@ mod tests {
     }
 
     #[test]
+    fn it_should_list_the_tasks_waiting_on_a_human_as_short_rows() {
+        let list = TaskListView {
+            tasks: vec![view("add-due-dates", 29, Phase::Building, "Phone CLI")],
+            waiting_only: true,
+        };
+
+        assert_eq!(
+            rows(&list, &console()),
+            "#29  building  queued  Phone CLI\n"
+        );
+    }
+
+    #[test]
     fn it_should_leave_ended_tasks_out_unless_asked() {
         let dir = TestFactoryDir::new();
         task_repository(

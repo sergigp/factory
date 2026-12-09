@@ -82,6 +82,17 @@ mod tests {
     }
 
     #[test]
+    fn it_should_switch_unit_exactly_at_a_minute_an_hour_and_a_week() {
+        let said = [
+            ago_from("2026-12-09T11:59:00Z"),
+            ago_from("2026-12-09T11:00:00Z"),
+            ago_from("2026-12-02T12:00:00Z"),
+        ];
+
+        assert_eq!(said, ["1m ago", "1h ago", "Dec 2"]);
+    }
+
+    #[test]
     fn it_should_give_short_spans() {
         let spans = [0, 59, 60, 18 * 60, 3 * 3600, 2 * 86_400].map(span);
 

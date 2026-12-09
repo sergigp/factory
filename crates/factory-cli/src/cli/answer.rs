@@ -1151,6 +1151,18 @@ mod tests {
     }
 
     #[test]
+    fn it_should_send_nothing_if_the_own_answer_is_blank() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let (_fzf, console) = picks(&dir, &[3], &["  ", ""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, None);
+    }
+
+    #[test]
     fn it_should_decide_findings_interactively() {
         let dir = TestFactoryDir::new();
         task_repository(

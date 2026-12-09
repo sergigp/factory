@@ -214,6 +214,30 @@ mod tests {
     }
 
     #[test]
+    fn it_should_cut_a_long_summary_to_120_characters() {
+        let fits = "a".repeat(120);
+        let long = "b".repeat(130);
+        let read = read_all(&[
+            &tool_use("t", "Bash", &format!(r#"{{"command":"{fits}"}}"#)),
+            &tool_use("t", "Bash", &format!(r#"{{"command":"{long}"}}"#)),
+        ]);
+
+        assert_eq!(
+            read,
+            vec![
+                TranscriptLine::Tool {
+                    name: "Bash".to_string(),
+                    summary: fits.clone()
+                },
+                TranscriptLine::Tool {
+                    name: "Bash".to_string(),
+                    summary: format!("{}…", "b".repeat(119))
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn it_should_summarise_an_unknown_tool_by_its_input() {
         let read = read_all(&[&tool_use("t", "Fancy", r#"{"a":1}"#)]);
 

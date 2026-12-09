@@ -93,6 +93,118 @@ fn it_should_hide_agent_verbs_from_help() {
     assert!(!question.contains("  add"), "{question}");
 }
 
+#[test]
+fn it_should_add_the_full_status_and_the_cost_only_when_asked() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+    factory.seed(&server);
+
+    let (full_code, full, _) = printed(factory.run(&server, &["status", "1", "--full"]));
+    let cost = printed(factory.run(&server, &["status", "1", "--cost"]));
+
+    assert_eq!(full_code, Some(0));
+    assert!(full.contains("description:\n  Add due dates\n"), "{full}");
+    assert!(
+        full.ends_with("all next steps:\n  factory answer add-due-dates\n"),
+        "{full}"
+    );
+    assert!(!full.contains("cost:"), "{full}");
+    let (code, text, stderr) = cost;
+    assert_eq!((code, stderr), (Some(0), String::new()));
+    assert!(
+        text.ends_with("next:\n  factory answer 1\ncost:\n  total  $0.00\n"),
+        "{text}"
+    );
+    assert!(!text.contains("description:"), "{text}");
+}
+
+#[test]
+fn it_should_print_history_and_log_as_json_or_with_absolute_times_when_asked() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+    factory.seed(&server);
+
+    let shown = [
+        printed(factory.run(&server, &["history", "1", "--json"])),
+        printed(factory.run(&server, &["history", "1", "--absolute"])),
+        printed(factory.run(&server, &["log", "1", "--json"])),
+        printed(factory.run(&server, &["log", "1", "--absolute"])),
+    ];
+
+    let absolute = "2026-01-01 00:00:00  [backlog]  created\n";
+    assert_eq!(
+        shown,
+        [
+            (
+                Some(0),
+                "[\n  {\n    \"at\": \"2026-01-01T00:00:00+00:00\",\n    \"event\": \"created\",\n    \
+                 \"from\": \"backlog\",\n    \"to\": \"backlog\",\n    \"note\": null\n  }\n]\n"
+                    .to_string(),
+                String::new()
+            ),
+            (Some(0), absolute.to_string(), String::new()),
+            (
+                Some(0),
+                "{\n  \"slug\": \"add-due-dates\",\n  \"entries\": [\n    {\n      \
+                 \"kind\": \"history\",\n      \"at\": \"2026-01-01T00:00:00+00:00\",\n      \
+                 \"phase\": \"backlog\",\n      \"event\": \"created\",\n      \
+                 \"from\": \"backlog\",\n      \"to\": \"backlog\",\n      \"note\": null,\n      \
+                 \"details\": null\n    }\n  ]\n}\n"
+                    .to_string(),
+                String::new()
+            ),
+            (Some(0), absolute.to_string(), String::new()),
+        ]
+    );
+}
+
+#[test]
+fn it_should_send_only_the_answers_given_off_a_terminal() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+    factory.seed(&server);
+
+    let answer = printed(factory.run(&server, &["answer", "1"]));
+
+    assert_eq!(
+        answer,
+        (
+            Some(1),
+            String::new(),
+            "error: Q1 wait(s) for an answer: factory answer add-due-dates Q1=<answer>\n"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn it_should_say_in_a_line_what_add_and_cancel_did() {
+    let temp = tempfile::tempdir().unwrap();
+    let factory = Factory::set_up(temp.path());
+    let server = factory.serve();
+    factory.seed(&server);
+
+    let said = [
+        printed(factory.run(&server, &["add", "Add tags to todos"])),
+        printed(factory.run(&server, &["cancel", "2"])),
+    ];
+
+    assert_eq!(
+        said,
+        [
+            (
+                Some(0),
+                "#2 added · backlog · needs you · <1m\n".to_string(),
+                String::new()
+            ),
+            (Some(0), "#2 cancelled\n".to_string(), String::new()),
+        ]
+    );
+}
+
 /// The exit status, what was printed and what was printed as an error.
 fn printed(output: Output) -> (Option<i32>, String, String) {
     (

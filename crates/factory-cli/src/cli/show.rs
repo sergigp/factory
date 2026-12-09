@@ -415,6 +415,46 @@ mod tests {
     }
 
     #[test]
+    fn it_should_show_a_comment_on_a_file_without_a_line() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(
+            &dir,
+            &[Task {
+                pull_request_url: Some("https://github.com/o/r/pull/41".to_string()),
+                ..task_in(Phase::Review)
+            }],
+        );
+        FileCommentRepository::new(dir.paths())
+            .insert(
+                &slug(),
+                &ReviewComment {
+                    id: CommentId::new("r12").unwrap(),
+                    author: CommentAuthor {
+                        login: "ana".to_string(),
+                        bot: false,
+                    },
+                    path: Some("src/x.rs".to_string()),
+                    line: None,
+                    body: "split this file".to_string(),
+                    created_at: now(),
+                    from_factory: false,
+                    round: None,
+                    outcome: None,
+                },
+            )
+            .unwrap();
+
+        assert_eq!(
+            shown(&dir, Doc::Pr),
+            Ok(
+                "https://github.com/o/r/pull/41\n\n## ana · src/x.rs\n\nsplit this file\n"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
     fn it_should_list_only_the_documents_the_task_has() {
         let dir = TestFactoryDir::new();
         with_plan(&dir, &[("proposal.md", "# Why\n")]);

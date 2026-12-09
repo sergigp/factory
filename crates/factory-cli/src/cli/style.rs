@@ -192,6 +192,38 @@ mod tests {
     }
 
     #[test]
+    fn it_should_fall_back_to_80_columns_if_the_terminal_says_0() {
+        assert_eq!(
+            Style::from_terminal(false, None, Some(0)),
+            Style::new(FALLBACK_WIDTH, false)
+        );
+    }
+
+    #[test]
+    fn it_should_wrap_only_a_word_that_goes_past_the_width() {
+        let style = Style::new(10, false);
+
+        let wrapped = (style.wrap(2, "abcd efghi"), style.wrap(2, "abcd efghij"));
+
+        assert_eq!(
+            wrapped,
+            (
+                vec!["abcd efghi".to_string()],
+                vec!["abcd".to_string(), "  efghij".to_string()]
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_keep_the_prefix_alone_if_there_is_no_text() {
+        let style = Style::new(20, false);
+
+        let wrapped = (style.wrap_after("  Q1  ", 6, ""), style.wrap(2, ""));
+
+        assert_eq!(wrapped, (vec!["  Q1  ".to_string()], vec![]));
+    }
+
+    #[test]
     fn it_should_fall_back_to_80_columns() {
         assert_eq!(
             Style::from_terminal(false, None, None).width(),

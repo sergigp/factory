@@ -1102,6 +1102,70 @@ mod tests {
     }
 
     #[test]
+    fn it_should_wrap_long_open_items_under_their_text() {
+        let task = TaskView {
+            next_steps: vec![],
+            ..blocked_task()
+        };
+        let report = StatusReport {
+            questions: vec![QuestionView {
+                id: "Q1".to_string(),
+                phase: "planning".to_string(),
+                question: "Should the CLI read the width of the terminal it prints to?".to_string(),
+                context: None,
+                options: vec![],
+                recommendation: "a".to_string(),
+                status: "open".to_string(),
+                answer: None,
+            }],
+            ..report_of(task, vec![])
+        };
+
+        assert_eq!(
+            text(&report, SHORT, &console()),
+            "#29 Phone CLI\n\
+             planning · needs you · 18m\n\
+             blocked: 1 question(s)\n\
+             \n\
+             Make the CLI usable from a phone\n\
+             second line\n\
+             third line\n\
+             open:\n\
+             \x20 Q1  Should the CLI read the width of the terminal it\n\
+             \x20     prints to?\n"
+        );
+    }
+
+    #[test]
+    fn it_should_wrap_long_activity_entries_under_their_text() {
+        let task = TaskView {
+            blocked: None,
+            next_steps: vec![],
+            description: String::new(),
+            ..blocked_task()
+        };
+        let entries = vec![TimelineEntryView::History {
+            at: "2025-12-31T23:42:00+00:00".to_string(),
+            phase: "planning".to_string(),
+            event: "agent stalled".to_string(),
+            from: "planning".to_string(),
+            to: "planning".to_string(),
+            note: Some("the agent ended without reporting an outcome".to_string()),
+            details: None,
+        }];
+
+        assert_eq!(
+            text(&report_of(task, entries), SHORT, &console()),
+            "#29 Phone CLI\n\
+             planning · needs you · 18m\n\
+             \n\
+             activity:\n\
+             \x20 18m ago  planning: agent stalled: the agent ended without\n\
+             \x20          reporting an outcome\n"
+        );
+    }
+
+    #[test]
     fn it_should_show_only_the_first_lines_of_the_description() {
         let task = TaskView {
             description: (1..=10).map(|n| format!("line {n}\n")).collect(),
@@ -1267,6 +1331,36 @@ mod tests {
                  \x20 total     $7.26\n"
             ),
             "{shown}"
+        );
+    }
+
+    #[test]
+    fn it_should_report_only_the_findings_that_wait_for_a_decision() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(
+            &dir,
+            &[Task {
+                blocked: Some("a finding waits".to_string()),
+                ..task_in(Phase::Verification)
+            }],
+        );
+        finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::NeedsDecision),
+            ],
+        );
+
+        let report = report(&client(&dir), SLUG.to_string()).unwrap();
+
+        assert_eq!(
+            report.findings,
+            vec![FindingView::from(finding(
+                "F2",
+                FindingStatus::NeedsDecision
+            ))]
         );
     }
 

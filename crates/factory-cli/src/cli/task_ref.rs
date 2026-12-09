@@ -153,6 +153,22 @@ mod tests {
     }
 
     #[test]
+    fn it_should_resolve_an_archived_task_by_number_past_the_first_page() {
+        let dir = TestFactoryDir::new();
+        let archived: Vec<_> = (1..=201)
+            .map(|n| {
+                numbered(
+                    ended(&format!("ended-{n}"), Phase::Closed, "closed", 3 + n),
+                    n as u32 + 100,
+                )
+            })
+            .collect();
+        task_repository(&dir, &archived);
+
+        assert_eq!(slug_of(&client(&dir), "301"), Ok("ended-201".to_string()));
+    }
+
+    #[test]
     fn it_should_pass_a_slug_as_given() {
         let dir = TestFactoryDir::new();
 
@@ -188,6 +204,11 @@ mod tests {
                 TaskRef::Slug("2-9".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn it_should_parse_a_signed_number_as_a_slug() {
+        assert_eq!(TaskRef::parse("+29"), TaskRef::Slug("+29".to_string()));
     }
 
     #[test]
