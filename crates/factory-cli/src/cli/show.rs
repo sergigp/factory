@@ -334,9 +334,15 @@ mod tests {
 
         let report = shown(&dir, Doc::Findings).unwrap();
 
-        assert!(
-            report.contains("done flag not persisted on error"),
-            "{report}"
+        assert_eq!(
+            report,
+            "## Verification\n\
+             \n\
+             1 finding, none open.\n\
+             \n\
+             | | Severity | Category | Where | Finding | Status |\n\
+             |---|---|---|---|---|---|\n\
+             | F1 | high | correctness | `src/todo.rs:42` | done flag not persisted on error | fixed |\n"
         );
     }
 

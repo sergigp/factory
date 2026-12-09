@@ -527,12 +527,38 @@ mod tests {
                 .to_string(),
         );
 
-        let agents = ["report", "gate", "advance", "instructions", "comment"];
-        assert!(
-            agents.iter().all(|verb| !top.contains(&verb.to_string())),
-            "{top:?}"
+        assert_eq!(
+            top,
+            [
+                "init",
+                "projects",
+                "config",
+                "add",
+                "edit",
+                "list",
+                "status",
+                "show",
+                "attach",
+                "history",
+                "log",
+                "plan",
+                "build",
+                "feedback",
+                "comments",
+                "route",
+                "approve",
+                "run",
+                "scheduler",
+                "answer",
+                "question",
+                "finding",
+                "close",
+                "cancel",
+                "remove",
+                "serve",
+                "help",
+            ]
         );
-        assert!(top.contains(&"status".to_string()) && top.contains(&"attach".to_string()));
         assert_eq!(question, ["list", "help"]);
         assert_eq!(finding, ["list", "help"]);
     }

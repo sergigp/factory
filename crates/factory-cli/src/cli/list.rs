@@ -486,7 +486,6 @@ mod tests {
             text,
             "#29  building  queued  a very long title that does not fit…\n"
         );
-        assert!(text.trim_end().chars().count() <= 60);
     }
 
     fn view(slug: &str, number: u32, phase: Phase, title: &str) -> TaskView {

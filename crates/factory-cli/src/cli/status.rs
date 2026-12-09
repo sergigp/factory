@@ -1107,7 +1107,16 @@ mod tests {
 
         let shown = text(&report_of(task, vec![]), SHORT, &console());
 
-        assert!(shown.ends_with("\nline 1\nline 2\nline 3\n…\n"), "{shown}");
+        assert_eq!(
+            shown,
+            "#29 Phone CLI\n\
+             planning · needs you · 18m\n\
+             \n\
+             line 1\n\
+             line 2\n\
+             line 3\n\
+             …\n"
+        );
     }
 
     #[test]
@@ -1128,14 +1137,22 @@ mod tests {
 
         let shown = text(&report_of(task, entries), SHORT, &console());
 
-        let activity: Vec<&str> = shown
-            .lines()
-            .skip_while(|line| *line != "activity:")
-            .skip(1)
-            .collect();
-        assert_eq!(activity.len(), 5);
-        assert!(activity[0].ends_with("planning: event 3"), "{activity:?}");
-        assert!(activity[4].ends_with("planning: event 7"), "{activity:?}");
+        assert_eq!(
+            shown,
+            "#29 Phone CLI\n\
+             planning · needs you · 18m\n\
+             blocked: 1 question(s)\n\
+             \n\
+             Make the CLI usable from a phone\n\
+             second line\n\
+             third line\n\
+             activity:\n\
+             \x20 yesterday  planning: event 3\n\
+             \x20 yesterday  planning: event 4\n\
+             \x20 yesterday  planning: event 5\n\
+             \x20 yesterday  planning: event 6\n\
+             \x20 yesterday  planning: event 7\n"
+        );
     }
 
     #[test]
@@ -1254,14 +1271,25 @@ mod tests {
 
         let shown = text(&report_of(blocked_task(), entries), cost, &console());
 
-        assert!(
-            shown.ends_with(
-                "cost:\n\
-                 \x20 planning  2 sessions  14m  $2.26\n\
-                 \x20 building  1 session   1h   $5.00\n\
-                 \x20 total     $7.26\n"
-            ),
-            "{shown}"
+        assert_eq!(
+            shown,
+            "#29 Phone CLI\n\
+             planning · needs you · 18m\n\
+             blocked: 1 question(s)\n\
+             \n\
+             Make the CLI usable from a phone\n\
+             second line\n\
+             third line\n\
+             activity:\n\
+             \x20 yesterday  planning: session ended\n\
+             \x20 yesterday  planning: session ended\n\
+             \x20 yesterday  building: session ended\n\
+             next:\n\
+             \x20 factory answer 29 Q1=<answer>\n\
+             cost:\n\
+             \x20 planning  2 sessions  14m  $2.26\n\
+             \x20 building  1 session   1h   $5.00\n\
+             \x20 total     $7.26\n"
         );
     }
 
@@ -1311,12 +1339,8 @@ mod tests {
         let report = report(&client(&dir), SLUG.to_string()).unwrap();
 
         assert_eq!(
-            report
-                .questions
-                .iter()
-                .map(|question| question.id.as_str())
-                .collect::<Vec<_>>(),
-            vec!["Q1"]
+            report.questions,
+            vec![QuestionView::from(question("Q1", QuestionStatus::Open))]
         );
     }
 
