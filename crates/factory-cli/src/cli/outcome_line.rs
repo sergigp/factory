@@ -28,11 +28,8 @@ pub fn outcome_line(event: &str, task: &TaskView, console: &Console) -> String {
     };
     let mut text = format!("{} {event} · {} · {label}\n", name_of(task), task.phase);
     if let Some(reason) = &task.blocked {
-        for line in console.style.wrap(9, &format!("blocked: {reason}")) {
-            text.push_str(&format!(
-                "  {}\n",
-                console.style.paint(Tone::Failure, &line)
-            ));
+        for line in console.style.wrap_after("  blocked: ", 11, reason) {
+            text.push_str(&format!("{}\n", console.style.paint(Tone::Failure, &line)));
         }
     }
     text
@@ -73,6 +70,24 @@ mod tests {
         assert_eq!(
             outcome_line("sent back", &task, &console()),
             "#29 sent back · planning · needs you · <1m\n  blocked: 1 question(s)\n"
+        );
+    }
+
+    #[test]
+    fn it_should_wrap_a_long_blocked_reason_within_the_width() {
+        let task = numbered(Task {
+            blocked: Some(
+                "the plan names a route the server does not have and nobody said which one"
+                    .to_string(),
+            ),
+            ..task_in(Phase::Planning)
+        });
+
+        assert_eq!(
+            outcome_line("sent back", &task, &console()),
+            "#29 sent back · planning · needs you · <1m\n\
+             \x20 blocked: the plan names a route the server does not have\n\
+             \x20          and nobody said which one\n"
         );
     }
 
