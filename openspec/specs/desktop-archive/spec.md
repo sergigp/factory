@@ -1,7 +1,7 @@
 # desktop-archive Specification
 
 ## Purpose
-The Archive screen of the desktop app: the project's tasks closed or cancelled more than 3 days ago, to search, filter, page through and reopen read-only.
+The Archive screen of the desktop app: the project's tasks closed or cancelled more than 7 days ago, to search, filter, page through and reopen read-only.
 
 ## Requirements
 

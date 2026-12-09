@@ -149,7 +149,7 @@ function emptyText(search: string, outcome: ArchiveOutcome | undefined, archive:
     return `No archived task matches “${search}”.`;
   }
   if (outcome === undefined || archive.counts.all === 0) {
-    return "No archived tasks yet. Tasks closed or cancelled more than 3 days ago show here.";
+    return "No archived tasks yet. Tasks closed or cancelled more than 7 days ago show here.";
   }
   return "No archived task ended this way.";
 }

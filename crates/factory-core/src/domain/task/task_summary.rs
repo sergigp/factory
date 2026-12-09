@@ -20,7 +20,7 @@ pub struct TaskSummary {
     pub findings_awaiting_decision: usize,
     /// The checklist of the plan's `tasks.md`; only for a task in building.
     pub plan_progress: Option<PlanProgress>,
-    /// Closed or cancelled before the last 3 days.
+    /// Closed or cancelled before the last 7 days.
     pub archived: bool,
     /// The images a human attached, in the order attached.
     pub attachments: Vec<AttachmentName>,

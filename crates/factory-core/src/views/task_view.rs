@@ -90,7 +90,7 @@ pub struct TaskView {
     /// Checklist tasks done in the plan's `tasks.md`; null unless building.
     #[serde(default)]
     pub plan_progress: Option<PlanProgressView>,
-    /// Closed or cancelled before the last 3 days.
+    /// Closed or cancelled before the last 7 days.
     #[serde(default)]
     pub archived: bool,
     pub note: Option<String>,
