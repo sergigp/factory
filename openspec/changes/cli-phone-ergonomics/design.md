@@ -9,6 +9,7 @@
 - CLI changes: `list` open-only and `--all` = with ended (every-project listing dropped from the CLI), terse human verbs, new `show` and `attach`, `history`/`log --absolute`, hidden agent verbs; no HTTP API, storage or core view change. Out of scope: the Claude skill, cross-project inbox, stopping agents, new routes.
 - Assumed: `list --json` follows the open-only default; Esc exits 130 with `cancelled` on stderr; `attach --json` prints raw log lines; `remove` keeps its one-line text; `attach` on a task with no log says so and exits 0.
 - Risks: large PR (seven areas); fzf flags vary across versions (only `--header`, `--with-nth`, `--delimiter`, `--no-sort`); a dropped SSE stream ends `attach` with an error.
+- Decided while building: `list::row_lines` takes the `Style` and clock instead of the `Console` (the picker lays rows out without a console); `Style::wrap_after` keeps a fixed prefix in front of wrapped text; `attach` prints the header only while an agent runs; the spec delta in this change is merged into `openspec/specs/cli` when the change is archived.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
