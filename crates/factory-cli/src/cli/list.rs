@@ -130,9 +130,9 @@ mod tests {
         task_repository(
             &dir,
             &[
-                ended("one", Phase::Closed, "closed", 3),
-                ended("two", Phase::Closed, "closed", 4),
-                ended("three", Phase::Closed, "closed", 5),
+                ended("one", Phase::Closed, "closed", 8),
+                ended("two", Phase::Closed, "closed", 9),
+                ended("three", Phase::Closed, "closed", 10),
             ],
         );
 
@@ -140,8 +140,8 @@ mod tests {
 
         assert_eq!(
             response.unwrap().to_string(),
-            "2025-12-29  merged    -        -         $0.00    one\n\
-             2025-12-28  merged    -        -         $0.00    two\n\
+            "2025-12-24  merged    -        -         $0.00    one\n\
+             2025-12-23  merged    -        -         $0.00    two\n\
              more: factory list --archived --offset 2\n"
         );
     }
@@ -162,9 +162,9 @@ mod tests {
         task_repository(
             &dir,
             &[
-                costing("cheap", 5, 3),
-                costing("dear", 40, 4),
-                costing("middle", 12, 5),
+                costing("cheap", 5, 8),
+                costing("dear", 40, 9),
+                costing("middle", 12, 10),
             ],
         );
 
@@ -172,8 +172,8 @@ mod tests {
 
         assert_eq!(
             response.unwrap().to_string(),
-            "2025-12-28  merged    -        1 m       $40.00   dear\n\
-             2025-12-27  merged    -        1 m       $12.00   middle\n\
+            "2025-12-23  merged    -        1 m       $40.00   dear\n\
+             2025-12-22  merged    -        1 m       $12.00   middle\n\
              more: factory list --archived --sort cost --offset 2\n"
         );
     }

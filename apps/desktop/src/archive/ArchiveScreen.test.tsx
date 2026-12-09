@@ -14,7 +14,7 @@ import { fakeDesktopWindow } from "../test-support/fake-shell";
 
 it("should list each archived task with what it took and cost", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", pull_request_url: "https://github.com/o/r/pull/41", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }),
+    archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", pull_request_url: "https://github.com/o/r/pull/41", closed_at: closedOn(2026, 11, 2), cost_usd: 31.2, agent_seconds: 11400 }),
     archivedTask({ slug: "remote-sync", number: 7, title: "Remote sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
   );
 
@@ -23,14 +23,14 @@ it("should list each archived task with what it took and cost", async () => {
   const list = within(await archiveList());
   expect(list.queryByRole("columnheader")).toBeNull();
   expect(taskRows()).toEqual([
-    ["Closed", "#12 Pin todos", "$31.20", "✓ Merged on Dec 3rd at 12:00", "PR ↗"],
+    ["Closed", "#12 Pin todos", "$31.20", "✓ Merged on Dec 2nd at 12:00", "PR ↗"],
     ["Cancelled", "#7 Remote sync", "", "✕ Cancelled on Nov 18th at 12:00", ""],
   ]);
   expect(list.getByRole("link", { name: "PR ↗" })).toHaveAttribute("href", "https://github.com/o/r/pull/41");
 });
 
 it("should name the cost of a row under the pointer and leave its agent time out", async () => {
-  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 3), cost_usd: 31.2, agent_seconds: 11400 }));
+  onWednesdayWith(archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 2), cost_usd: 31.2, agent_seconds: 11400 }));
 
   await openArchive();
 
@@ -40,8 +40,8 @@ it("should name the cost of a row under the pointer and leave its agent time out
 
 it("should head each group with its count and cost", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 6), cost_usd: 31.2 }),
-    archivedTask({ slug: "b", closed_at: closedOn(2026, 11, 2), cost_usd: 18.75 }),
+    archivedTask({ slug: "a", closed_at: closedOn(2026, 11, 2), cost_usd: 31.2 }),
+    archivedTask({ slug: "b", closed_at: closedOn(2026, 10, 29), cost_usd: 18.75 }),
     archivedTask({ slug: "c", closed_at: closedOn(2026, 10, 20), cost_usd: 6.3 }),
     archivedTask({ slug: "d", closed_at: closedOn(2025, 9, 20), cost_usd: 1.1 }),
   );
@@ -49,7 +49,7 @@ it("should head each group with its count and cost", async () => {
   await openArchive();
 
   await archiveList();
-  expect(groupHeaders()).toEqual(["Sun, Dec 6th · 1 task · $31", "Wed, Dec 2nd · 1 task · $19", "November · 1 task · $6", "October 2025 · 1 task · $1"]);
+  expect(groupHeaders()).toEqual(["Wed, Dec 2nd · 1 task · $31", "Sun, Nov 29th · 1 task · $19", "November · 1 task · $6", "October 2025 · 1 task · $1"]);
 });
 
 it("should show the last 30 days", async () => {
@@ -149,7 +149,7 @@ it("should head the archive with its title only", async () => {
 });
 
 it("should write a row's title as the board does, its number muted", async () => {
-  onWednesdayWith(archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", closed_at: closedOn(2026, 11, 3) }));
+  onWednesdayWith(archivedTask({ slug: "pin-todos", number: 12, title: "Pin todos", closed_at: closedOn(2026, 11, 2) }));
 
   await openArchive();
 
@@ -202,8 +202,8 @@ it("should search the archive", async () => {
 
 it("should filter the archive by outcome", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 4) }),
-    archivedTask({ slug: "tag-todos", closed_at: closedOn(2026, 11, 2) }),
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 2) }),
+    archivedTask({ slug: "tag-todos", closed_at: closedOn(2026, 11, 1) }),
     archivedTask({ slug: "rewrite-in-go", outcome: "closed", closed_at: closedOn(2026, 10, 20) }),
     archivedTask({ slug: "remote-sync", outcome: "cancelled", closed_at: closedOn(2026, 10, 18) }),
     archivedTask({ slug: "web-dashboard", outcome: "cancelled", closed_at: closedOn(2026, 9, 1) }),
@@ -227,7 +227,7 @@ it("should filter the archive by outcome", async () => {
 
 it("should sort the archive by cost and by agent time", async () => {
   onWednesdayWith(
-    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 4), cost_usd: 12, agent_seconds: 600 }),
+    archivedTask({ slug: "pin-todos", closed_at: closedOn(2026, 11, 2), cost_usd: 12, agent_seconds: 600 }),
     archivedTask({ slug: "sort-by-priority", closed_at: closedOn(2026, 10, 30), cost_usd: 48, agent_seconds: 9000 }),
     archivedTask({ slug: "first-release", closed_at: closedOn(2025, 10, 30), cost_usd: 58, agent_seconds: 19800 }),
     archivedTask({ slug: "rewrite-in-go", closed_at: closedOn(2026, 9, 20), cost_usd: 46, agent_seconds: 14100 }),
@@ -251,7 +251,7 @@ it("should sort the archive by cost and by agent time", async () => {
 
   await user.selectOptions(sort, "Newest first");
 
-  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Fri, Dec 4th · /));
+  await waitFor(() => expect(groupHeaders()[0]).toMatch(/^Wed, Dec 2nd · /));
   expect(lastArchiveAsked()).toEqual(["todo-cli", newest({})]);
 });
 
@@ -346,7 +346,7 @@ it("should say the archive is empty", async () => {
 
   await openArchive();
 
-  expect(await screen.findByText("No archived tasks yet. Tasks closed or cancelled more than 3 days ago show here.")).toBeInTheDocument();
+  expect(await screen.findByText("No archived tasks yet. Tasks closed or cancelled more than 7 days ago show here.")).toBeInTheDocument();
 });
 
 it("should say no archived task ended the way the chip asks", async () => {

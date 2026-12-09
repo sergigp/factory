@@ -17,7 +17,7 @@ The board SHALL show, in this order, the sections "Needs you", "Running", "Pull 
 - **THEN** no "Pull requests" region is shown
 
 ### Requirement: Which section a task goes in
-A task SHALL go in the first section that takes it: closed or cancelled with its last update at or after the local midnight 2 days before today (today, yesterday or the day before) → Done recently, earlier → none; agent running → Running; backlog → Not started; `waits_on` "human" → Needs you; `waits_on` "pull-request" → Pull requests; in the scheduler's queue → Queue; any other (no agent, not queued, or the project not ready) → Needs you.
+A task SHALL go in the first section that takes it: closed or cancelled with its last update at or after the local midnight 6 days before today (today or the 6 days before) → Done recently, earlier → none; agent running → Running; backlog → Not started; `waits_on` "human" → Needs you; `waits_on` "pull-request" → Pull requests; in the scheduler's queue → Queue; any other (no agent, not queued, or the project not ready) → Needs you.
 
 #### Scenario: Revise at work and waiting
 - **WHEN** one task in revise has its agent running and another in revise waits in the scheduler's queue
@@ -41,6 +41,14 @@ A task SHALL go in the first section that takes it: closed or cancelled with its
 
 #### Scenario: Closed 3 days ago
 - **WHEN** on Friday a task was closed on Tuesday at 23:59
+- **THEN** it is in Done recently
+
+#### Scenario: Closed 6 days ago
+- **WHEN** on Friday a task was closed on the Saturday before at 00:05
+- **THEN** it is in Done recently
+
+#### Scenario: Closed 7 days ago
+- **WHEN** on Friday a task was closed on the Friday before at 23:59
 - **THEN** it is in no section
 
 ### Requirement: Task titles on the board
@@ -263,7 +271,7 @@ Not started SHALL show one row per backlog task, latest update first, with the p
 - **THEN** its row shows no "$"
 
 ### Requirement: Done recently rows
-Done recently SHALL show one row per task closed or cancelled in the board's 3 days, latest first: the phase badge, the title, then on the right the cost (see "Task cost", tooltip "Cost"), how and when it ended (see "Ended text") and the pull request button when it has one. The columns SHALL line up, each as wide as its widest cell. A row SHALL NOT show the agent time nor a "Merged" badge. The Archive SHALL use the same row (see `desktop-archive`).
+Done recently SHALL show one row per task closed or cancelled in the board's 7 days, latest first: the phase badge, the title, then on the right the cost (see "Task cost", tooltip "Cost"), how and when it ended (see "Ended text") and the pull request button when it has one. The columns SHALL line up, each as wide as its widest cell. A row SHALL NOT show the agent time nor a "Merged" badge. The Archive SHALL use the same row (see `desktop-archive`).
 
 #### Scenario: Merged and cancelled today
 - **WHEN** one task closed at 11:30 today with pull request #41 in state `merged` and cost 18.8, and one was cancelled at 09:12 today with no pull request and cost 1.5

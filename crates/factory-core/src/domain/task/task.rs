@@ -39,7 +39,7 @@ use crate::domain::review_comment::comment_outcome_kind::CommentOutcomeKind;
 use crate::domain::worktree::worktree::MISSING_WORKTREE;
 
 /// Days an ended task stays on the board, today included, before the archive takes it.
-pub const BOARD_DAYS: i64 = 3;
+pub const BOARD_DAYS: i64 = 7;
 
 pub(crate) const GATE_FAILED: &str = "gate failed";
 pub(crate) const AGENT_STARTED: &str = "agent started";
@@ -1138,10 +1138,10 @@ mod tests {
     }
 
     #[test]
-    fn it_should_archive_a_task_ended_before_the_last_three_days_only() {
+    fn it_should_archive_a_task_ended_before_the_last_seven_days_only() {
         let start = now();
         let archived = |at| ended("closed", Phase::Closed, at).is_archived(start);
-        let board_start = start - chrono::Duration::days(2);
+        let board_start = start - chrono::Duration::days(6);
 
         assert_eq!(
             [

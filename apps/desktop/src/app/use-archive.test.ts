@@ -169,9 +169,9 @@ function slugOf(nth: number): string {
   return `task-${String(nth).padStart(2, "0")}`;
 }
 
-/** `nth` hours before the board's days began, two days before the test's. */
+/** `nth` hours before the board's days began, six days before the test's. */
 function closedAt(nth: number): string {
-  return new Date(Date.UTC(2026, 11, 6, 0) - nth * 60 * 60_000).toISOString();
+  return new Date(Date.UTC(2026, 11, 2, 0) - nth * 60 * 60_000).toISOString();
 }
 
 /** Lets the calls asked reach the fake, so `release` finds them held. */

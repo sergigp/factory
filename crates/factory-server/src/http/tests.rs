@@ -1750,16 +1750,16 @@ fn it_should_answer_the_archive_of_a_project() {
     task_repository(
         &dir,
         &[
-            ended("old-merge", Phase::Closed, "closed", 4),
+            ended("old-merge", Phase::Closed, "closed", 9),
             costing(
                 "old-cancel",
                 Phase::Cancelled,
                 "cancelled",
-                5,
+                10,
                 1_500_000,
                 90,
             ),
-            ended("older-cancel", Phase::Cancelled, "cancelled", 6),
+            ended("older-cancel", Phase::Cancelled, "cancelled", 11),
         ],
     );
     let server = serve(api(&dir, ports(&dir)));
@@ -1789,7 +1789,7 @@ fn it_should_answer_the_archive_of_a_project() {
                     description: "Add due dates".to_string(),
                     outcome: "cancelled".to_string(),
                     pull_request_url: None,
-                    closed_at: "2025-12-27T00:00:00+00:00".to_string(),
+                    closed_at: "2025-12-22T00:00:00+00:00".to_string(),
                     cost_usd: 1_500_000,
                     agent_seconds: 90,
                 }],
@@ -1813,8 +1813,8 @@ fn it_should_pass_the_sort_to_the_archive() {
     project(
         &dir,
         &[
-            costing("quick", Phase::Closed, "closed", 4, 0, 60),
-            costing("slow", Phase::Closed, "closed", 5, 0, 600),
+            costing("quick", Phase::Closed, "closed", 9, 0, 60),
+            costing("slow", Phase::Closed, "closed", 10, 0, 600),
         ],
     );
     let server = serve(api(&dir, ports(&dir)));
@@ -1904,7 +1904,7 @@ fn it_should_leave_archived_tasks_out_of_the_board() {
     task_repository(
         &dir,
         &[
-            ended("old-cancel", Phase::Cancelled, "cancelled", 3),
+            ended("old-cancel", Phase::Cancelled, "cancelled", 7),
             first_task(),
         ],
     );
