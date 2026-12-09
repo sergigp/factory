@@ -80,9 +80,8 @@ pub struct Cli {
 pub enum Commands {
     /// Set the factory up for this repository.
     ///
-    /// Set the factory up for this repository. Nothing is written inside it.
-    /// The repository you are in, or the one at `--repository`: `--project`
-    /// is ignored.
+    /// Nothing is written inside it. The repository you are in, or the one
+    /// at `--repository`: `--project` is ignored.
     Init {
         /// The repository to set up, by its absolute path on the server's
         /// machine, instead of the one you are in. For setting a project
@@ -97,10 +96,8 @@ pub enum Commands {
     Projects,
     /// Show the configuration in effect.
     ///
-    /// Show the configuration in effect for this repository.
+    /// The configuration of the repository you are in.
     Config,
-    /// Capture a task in the backlog.
-    ///
     /// Capture a task in the backlog.
     Add {
         /// What is wanted, in your own words.
@@ -189,7 +186,7 @@ pub enum Commands {
     Instructions { task: String },
     /// Show everything that happened to a task.
     ///
-    /// Show everything that happened to a task, oldest first.
+    /// Oldest first.
     History {
         task: Option<String>,
         /// Print absolute times instead of relative ones.
@@ -333,8 +330,8 @@ pub enum Commands {
     Advance { task: String },
     /// Answer a blocked task.
     ///
-    /// Answer a blocked task, so it resumes in its phase: its questions,
-    /// the findings that wait for your decision, or just a comment. The
+    /// Answer its questions, decide the findings that wait for your
+    /// decision, or just comment, so it resumes in its phase. The
     /// task stays blocked while a question has no answer or a finding
     /// still waits for a decision; a comment alone is refused while
     /// questions wait for an answer.
@@ -372,8 +369,7 @@ pub enum Commands {
     Close { task: Option<String> },
     /// Cancel a task.
     ///
-    /// Cancel a task: close its pull request and remove its worktree. The
-    /// branch is kept.
+    /// Close its pull request and remove its worktree. The branch is kept.
     Cancel {
         task: Option<String>,
         /// Discard uncommitted files in the task's worktree.
@@ -386,9 +382,9 @@ pub enum Commands {
     Remove { task: Option<String> },
     /// Start the factory server.
     ///
-    /// Start the factory server on this machine: it serves the API every
-    /// other command is a client of, and runs the agents. Runs until it is
-    /// stopped, which stops the agents at work.
+    /// On this machine: it serves the API every other command is a client
+    /// of, and runs the agents. Runs until it is stopped, which stops the
+    /// agents at work.
     Serve {
         /// An address to listen on. Repeat it for several, like the
         /// machine's tailnet address next to this machine's own.
@@ -575,5 +571,31 @@ mod tests {
             .collect();
 
         assert_eq!(long, vec![]);
+    }
+
+    #[test]
+    fn it_should_not_repeat_a_verb_summary_in_its_long_help() {
+        fn repeated(command: &clap::Command, path: &str) -> Vec<String> {
+            command
+                .get_subcommands()
+                .flat_map(|sub| {
+                    let name = format!("{path} {}", sub.get_name());
+                    let summary = sub.get_about().map(|about| about.to_string());
+                    let long = sub.get_long_about().map(|about| about.to_string());
+                    let rest = long.as_deref().and_then(|long| long.split_once("\n\n"));
+                    let own = match (summary, rest) {
+                        (Some(summary), Some((_, rest))) if rest.starts_with(&summary) => {
+                            vec![name.clone()]
+                        }
+                        _ => vec![],
+                    };
+                    own.into_iter()
+                        .chain(repeated(sub, &name))
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        }
+
+        assert_eq!(repeated(&Cli::command(), "factory"), Vec::<String>::new());
     }
 }
