@@ -18,7 +18,6 @@ it("should list documents in order and hide empty ones", () => {
       ["Tasks", "1 of 1"],
       ["Checks", "not run yet"],
       ["Changes", "14 files"],
-      ["Pull request", "#48"],
     ],
     ["request", "proposal"],
   ]);
@@ -75,8 +74,8 @@ it("should colour counts only when they matter", () => {
     tones(documentsOf(aDetail({ task, plan_files, questions: [question("open")] }), [], [gate(false)])),
     tones(documentsOf(aDetail({ task: { ...task, pull_request_status: merged }, plan_files, questions: [question("answered")] }), [], [gate(true)])),
   ]).toMatchObject([
-    { tasks: ["1 of 1", "done"], questions: ["1 open · 1", "human"], checks: ["1 failing", "failure"], "pull-request": ["#48", undefined] },
-    { questions: ["1 answered", undefined], checks: ["passed", "done"], "pull-request": ["merged", "done"] },
+    { tasks: ["1 of 1", "done"], questions: ["1 open · 1", "human"], checks: ["1 failing", "failure"] },
+    { questions: ["1 answered", undefined], checks: ["passed", "done"] },
   ]);
 });
 

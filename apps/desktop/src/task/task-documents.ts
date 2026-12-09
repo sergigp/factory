@@ -1,12 +1,9 @@
-import type { PlanFile, Route, TaskDetail, TimelineEntry } from "../api/factory";
+import type { ActivityEntry, PlanFile, Route, TaskDetail, TimelineEntry } from "../api/factory";
 import { count } from "../board/count";
 import type { Need } from "../board/need";
 import { needWaitsOnYou } from "../board/waiting-on-you";
-import type { ActivityItem } from "./activity";
-import { isMerged } from "./closed-card-text";
 import { planFileName, taskListProgress } from "../api/plan-files";
 import { planFilesInOrder } from "./plan-files";
-import { numberOf } from "./pull-request-facts";
 import { dollars, phaseUsage } from "./usage";
 
 export type TaskDocument =
@@ -20,7 +17,6 @@ export type TaskDocument =
   | "route"
   | "checks"
   | "changes"
-  | "pull-request"
   | "usage"
   | "sessions"
   | "activity";
@@ -45,8 +41,8 @@ const ROUTES: Record<Route["kind"], string> = { auto: "merges alone", human: "ne
 /** The plan files with a document of their own. */
 export const OWN_PLAN_FILES = ["proposal.md", "design.md", "tasks.md"];
 
-/** The documents the task has, in list order, each with its count; `gates` are the timeline's gate rounds, undefined while unread. */
-export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[], gates: readonly GateRound[] | undefined): DocumentRow[] {
+/** The documents the task has, in list order, each with its count; `activity` is its feed, `gates` the timeline's gate rounds, undefined while unread. */
+export function documentsOf(detail: TaskDetail, activity: readonly ActivityEntry[], gates: readonly GateRound[] | undefined): DocumentRow[] {
   const { task, plan_files: files, questions, findings, sessions, attachments } = detail;
   const named = (name: string) => files.find((file) => planFileName(file.path, task.plan) === name);
   const row = (id: TaskDocument, group: DocumentGroup, label: string, said?: string, tone?: DocumentRow["tone"]): DocumentRow => ({ id, group, label, count: said, tone, selectable: true });
@@ -108,13 +104,6 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
       ? row("checks", "Proof", "Checks", "passed", "done")
       : row("checks", "Proof", "Checks", `${latest.checks.filter((check) => !check.passed).length} failing`, "failure");
   };
-  const pullRequestRow = () => {
-    const url = task.pull_request_url;
-    if (url === undefined) {
-      return false;
-    }
-    return isMerged(detail) ? row("pull-request", "Proof", "Pull request", "merged", "done") : row("pull-request", "Proof", "Pull request", numberOf(url));
-  };
   const usageRow = () => {
     const rows = phaseUsage(sessions);
     const total = rows[rows.length - 1];
@@ -129,7 +118,6 @@ export function documentsOf(detail: TaskDetail, activity: readonly ActivityItem[
     routeRow(),
     checksRow(),
     task.changes && row("changes", "Proof", "Changes", count(task.changes.files, "file")),
-    pullRequestRow(),
     usageRow(),
     (sessions.length > 0 || begun) && row("sessions", "Agents", "Sessions and logs", String(sessions.length)),
     activity.length > 0 && row("activity", "Agents", "Activity"),

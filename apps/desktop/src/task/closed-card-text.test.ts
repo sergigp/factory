@@ -5,34 +5,24 @@ import { aTask } from "../test-support/task-builder";
 import { closedFigures, closedOutcome } from "./closed-card-text";
 
 const ENDED = new Date(2026, 11, 7, 16, 30).toISOString();
-const MAIN = { folder: "openspec/changes/archive/2026-12-07-a-task", branch: "main" };
 
-it("should say a squash merge into the source branch", () => {
-  expect(closedOutcome(aClosed("merged", "squash"), MAIN)).toEqual({ kind: "merged", title: "✓ Merged", line: "7 Dec 16:30 · squashed into main · worktree and branch removed" });
-});
-
-it("should leave out the branch if unknown", () => {
-  expect(closedOutcome(aClosed("merged", "squash"), undefined).line).toBe("7 Dec 16:30 · squashed · worktree and branch removed");
-});
-
-it("should say rebased and merged by their method", () => {
-  expect([aClosed("merged", "rebase"), aClosed("merged", "merge"), aClosed("merged outside")].map((detail) => closedOutcome(detail, MAIN).line.split(" · ")[1])).toEqual([
-    "rebased into main",
-    "merged into main",
-    "merged into main",
+it("should say when it merged, and nothing of how", () => {
+  expect([aClosed("merged", "squash"), aClosed("merged outside")].map(closedOutcome)).toEqual([
+    { kind: "merged", title: "✓ Merged", line: "7 Dec 16:30" },
+    { kind: "merged", title: "✓ Merged", line: "7 Dec 16:30" },
   ]);
 });
 
 it("should say closed without a merged pull request", () => {
-  expect(closedOutcome(aClosed("pull request closed"), MAIN)).toEqual({ kind: "closed", title: "Closed", line: "7 Dec 16:30" });
+  expect(closedOutcome(aClosed("pull request closed"))).toEqual({ kind: "closed", title: "Closed", line: "7 Dec 16:30" });
 });
 
 it("should say a cancelled task kept its branch", () => {
-  expect(closedOutcome(aCancelled("a-task"), MAIN)).toEqual({ kind: "cancelled", title: "✕ Cancelled", line: "by you · 7 Dec · branch kept" });
+  expect(closedOutcome(aCancelled("a-task"))).toEqual({ kind: "cancelled", title: "✕ Cancelled", line: "by you · 7 Dec · branch kept" });
 });
 
 it("should leave out the branch kept without a branch", () => {
-  expect(closedOutcome(aCancelled(undefined), undefined).line).toBe("by you · 7 Dec");
+  expect(closedOutcome(aCancelled(undefined)).line).toBe("by you · 7 Dec");
 });
 
 it("should sum agent time and cost", () => {
@@ -42,6 +32,15 @@ it("should sum agent time and cost", () => {
     { value: "1 h 16 m", label: "agent time" },
     { value: "$11.45", label: "cost" },
     { value: "1 finding", label: "all decided" },
+  ]);
+});
+
+it("should say the route the task took", () => {
+  const route = (set_by_person: boolean) => ({ ...aClosed("merged"), task: aTask({ phase: "closed", route: { kind: "auto", reasons: [], set_by_person } }) });
+
+  expect([closedFigures(route(false)).at(-1), closedFigures(route(true)).at(-1)]).toEqual([
+    { value: "Merges alone", label: "route" },
+    { value: "Merges alone", label: "route, set by you" },
   ]);
 });
 

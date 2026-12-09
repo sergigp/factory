@@ -1,20 +1,19 @@
-import type { TaskDetail, TimelineEntry } from "../api/factory";
+import type { ActivityEntry, TaskDetail, TimelineEntry } from "../api/factory";
 import { useApp } from "../app/app-context";
 import type { Loaded } from "../app/loaded";
 import type { Autosave } from "../app/use-autosave";
-import type { ActivityItem } from "./activity";
-import { ActivityList } from "./ActivityList";
+import { ActivityFeed } from "../board/ActivityFeed";
 import { ChangesDocument } from "./ChangesDocument";
 import { ChecksDocument } from "./ChecksDocument";
-import { FindingsTable } from "./FindingsPanel";
+import { FindingsList } from "./FindingsPanel";
 import { PlanDocument } from "./PlanDocument";
 import { planFileName } from "../api/plan-files";
-import { PullRequestDocument } from "./PullRequestDocument";
 import { QuestionsDocument } from "./QuestionsDocument";
 import { RouteDocument } from "./RouteDocument";
 import { RequestDocument } from "./RequestDocument";
 import { SessionsDocument } from "./SessionsDocument";
 import { specFiles, type TaskDocument } from "./task-documents";
+import { feedTitle } from "./task-feed";
 import { TasksDocument } from "./TasksDocument";
 import { UsageSection } from "./UsageSection";
 
@@ -29,7 +28,6 @@ const LABELS: Record<TaskDocument, string> = {
   route: "Route",
   checks: "Checks",
   changes: "Changes",
-  "pull-request": "Pull request",
   usage: "Cost and tokens",
   sessions: "Sessions and logs",
   activity: "Activity",
@@ -39,7 +37,7 @@ const LABELS: Record<TaskDocument, string> = {
 export function TaskDocumentView({
   document,
   detail,
-  activity,
+  feed,
   timeline,
   request,
   specFile,
@@ -47,7 +45,8 @@ export function TaskDocumentView({
 }: {
   document: TaskDocument;
   detail: TaskDetail;
-  activity: readonly ActivityItem[];
+  /** The task's activity, newest first. */
+  feed: readonly ActivityEntry[];
   timeline: Loaded<TimelineEntry[]>;
   request: Autosave | undefined;
   specFile: string | undefined;
@@ -71,15 +70,13 @@ export function TaskDocumentView({
       case "questions":
         return <QuestionsDocument questions={detail.questions} />;
       case "findings":
-        return <FindingsTable findings={detail.findings} title="Findings of verification" />;
+        return <FindingsList findings={detail.findings} title="Findings of verification" />;
       case "route":
         return <RouteDocument task={task} />;
       case "checks":
         return <ChecksDocument task={task} timeline={timeline} />;
       case "changes":
         return <ChangesDocument task={task} />;
-      case "pull-request":
-        return <PullRequestDocument task={task} />;
       case "usage":
         return <UsageSection sessions={detail.sessions} />;
       case "sessions":
@@ -88,7 +85,11 @@ export function TaskDocumentView({
         return (
           <>
             <h2>Activity</h2>
-            <ActivityList items={activity} onOpenLog={(log) => app.show({ name: "log", slug: task.slug, log })} />
+            <ActivityFeed
+              entries={feed}
+              titleOf={feedTitle}
+              onOpen={({ entry }) => (entry.kind === "session" ? () => app.show({ name: "log", slug: task.slug, log: entry.log }) : undefined)}
+            />
           </>
         );
     }

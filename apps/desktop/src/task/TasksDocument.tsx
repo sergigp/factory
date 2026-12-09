@@ -1,4 +1,5 @@
 import type { PlanFile, PlanSource, Task } from "../api/factory";
+import { InlineCode } from "../ui/InlineCode";
 import { PlanFileOpener } from "./PlanDocument";
 import { planSourceLine } from "./plan-source";
 import { taskChecklist } from "./task-checklist";
@@ -20,16 +21,19 @@ export function TasksDocument({ task, file, source }: { task: Task; file: PlanFi
         <PlanFileOpener task={task} source={source} path={file.path} />
       </div>
       {source && <p className="small muted">{planSourceLine(source)}</p>}
-      <progress className={done === items.length ? "task-progress done" : "task-progress"} aria-label="Tasks done" max={items.length} value={done} />
+      <progress className="task-progress" aria-label="Tasks done" max={items.length} value={done} />
       {groups.map((group, index) => (
-        <section key={index} className="field" aria-label={group.heading ?? "Tasks"}>
-          {group.heading !== undefined && <h3 className="label">{group.heading}</h3>}
+        <section key={index} className="checklist-group" aria-label={group.heading ?? "Tasks"}>
+          {group.heading !== undefined && <h3>{group.heading}</h3>}
           <ul className="checklist">
             {group.items.map((item, position) => (
               <li key={position} className={item.done ? "done" : undefined}>
-                <label>
-                  <input type="checkbox" checked={item.done} disabled readOnly /> {item.text}
-                </label>
+                <span className="task-mark" role="img" aria-label={item.done ? "Done" : "Not done"}>
+                  {item.done ? "✓" : ""}
+                </span>
+                <span>
+                  <InlineCode text={item.text} />
+                </span>
               </li>
             ))}
           </ul>

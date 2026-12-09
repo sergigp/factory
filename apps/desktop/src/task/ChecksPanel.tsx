@@ -31,7 +31,7 @@ export function ChecksPanel({ task, onDone }: { task: Task; onDone: () => void }
 }
 
 /** The checks of the phase, run only when asked: a full build never starts by itself. */
-export function RunChecks({ task }: { task: Task }) {
+export function RunChecks({ task, title = "Checks" }: { task: Task; title?: string }) {
   const app = useApp();
   const factory = useFactory();
   const [checks, setChecks] = useState<Checks>({ status: "not-run" });
@@ -47,7 +47,7 @@ export function RunChecks({ task }: { task: Task }) {
   return (
     <section className="field">
       <div className="actions center">
-        <h2 className="grow">Checks</h2>
+        <h2 className="grow">{title}</h2>
         <span className="muted" role="status">
           {checks.status === "running" && "Running the checks in the worktree…"}
           {checks.status === "done" && "Run just now in the worktree"}
@@ -65,21 +65,21 @@ export function RunChecks({ task }: { task: Task }) {
   );
 }
 
-/** Each check as Pass or Fail, and the output of the ones that failed. */
+/** Each check with a tick or a cross, and the output of the ones that failed. */
 export function CheckList({ checks }: { checks: GateCheck[] }) {
   const failed = checks.filter((check) => !check.passed);
   return (
     <>
-      <table className="table">
-        <tbody>
-          {checks.map((check) => (
-            <tr key={check.name}>
-              <td className={check.passed ? "" : "strong"}>{check.name}</td>
-              <td className={check.passed ? "" : "strong tone-danger"}>{check.passed ? "Pass" : "Fail"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul className="check-list" aria-label="Checks">
+        {checks.map((check) => (
+          <li key={check.name} className={check.passed ? "check-passed" : "check-failed"}>
+            <span className="check-mark" role="img" aria-label={check.passed ? "Passed" : "Failed"}>
+              {check.passed ? "✓" : "✕"}
+            </span>
+            <span>{check.name}</span>
+          </li>
+        ))}
+      </ul>
       {failed.map((check) => (
         <pre key={check.name} className="output" aria-label={`Output of ${check.name}`}>
           {check.detail}
