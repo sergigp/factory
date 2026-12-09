@@ -144,11 +144,8 @@ pub fn ask(
         };
         said.push(format!("{}={picked}", finding.id));
     }
-    if let Some(comment) = console.prompt.ask("comment (enter for none): ")? {
-        if !comment.trim().is_empty() {
-            said.push(comment);
-        }
-    }
+    let comment = console.prompt.ask("comment (enter for none): ")?;
+    said.extend(comment.filter(|comment| !comment.trim().is_empty()));
     Ok(Some(said))
 }
 

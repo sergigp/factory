@@ -167,7 +167,7 @@ fn say(out: &mut dyn Write, text: &str) -> Result<(), CliError> {
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use super::*;
     use crate::cli::http_transport::HttpTransport;
@@ -180,9 +180,11 @@ mod tests {
     use factory_core::api::command::RiskInput;
     use factory_core::api::project_selector::ProjectSelector;
     use factory_core::domain::agent::agent_exit::AgentExit;
+    use factory_core::domain::agent::agent_session::AgentSession;
     use factory_core::domain::task::phase::Phase;
     use factory_core::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+    use factory_core::test_support::eventually;
 
     const LONG: Duration = Duration::from_secs(10);
     const TOOL_CALL: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#;
@@ -208,11 +210,8 @@ mod tests {
         }
 
         fn wait_for(&self, needle: &str) {
-            let until = Instant::now() + LONG;
-            while !self.text().contains(needle) && Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            assert!(self.text().contains(needle), "{needle} in {}", self.text());
+            let seen = eventually(LONG, || self.text().contains(needle));
+            assert!(seen, "{needle} in {}", self.text());
         }
     }
 
@@ -220,17 +219,10 @@ mod tests {
         ProjectSelector::directory(dir.paths().root())
     }
 
+    type Script = Box<dyn Fn(&AgentSession) -> AgentExit + Send + Sync>;
+
     /// An agent that writes `lines` to its log, then waits to be released.
-    fn writes_then_waits(
-        lines: &'static str,
-    ) -> (
-        std::sync::mpsc::Sender<()>,
-        Box<
-            dyn Fn(&factory_core::domain::agent::agent_session::AgentSession) -> AgentExit
-                + Send
-                + Sync,
-        >,
-    ) {
+    fn writes_then_waits(lines: &'static str) -> (std::sync::mpsc::Sender<()>, Script) {
         let (release, held) = std::sync::mpsc::channel::<()>();
         let held = Mutex::new(held);
         (
