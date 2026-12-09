@@ -3,7 +3,7 @@
 The shell around the work of a phase: check the task's status, follow the project's
 playbook, report the outcome. The rules themselves (legal moves, gates, round caps)
 live in the `factory` binary, and how a project does the work lives in its playbooks
-([../playbooks](../playbooks), [../docs/playbooks.md](../docs/playbooks.md)). So these
+([../playbooks](../playbooks)). So these
 skills name no tool: no OpenSpec, no language, no pull request skill.
 
 | Skill | Phase | Runs |

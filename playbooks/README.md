@@ -1,8 +1,7 @@
 # Playbooks
 
 How one kind of project does the work of each phase. The factory knows nothing about
-OpenSpec, Rust or GitHub; these files do. What a playbook is and the rules it follows
-are in [docs/playbooks.md](../docs/playbooks.md).
+OpenSpec, Rust or GitHub; these files do.
 
 | Playbook | Phase | Built from |
 |---|---|---|

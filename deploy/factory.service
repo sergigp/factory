@@ -10,7 +10,6 @@
 
 [Unit]
 Description=factory server
-Documentation=https://github.com/sergigp/factory/blob/main/docs/server.md#running-on-the-lab
 # A user unit cannot be ordered after tailscaled.service: ExecStartPre waits
 # for the tailnet address instead.
 After=network-online.target
