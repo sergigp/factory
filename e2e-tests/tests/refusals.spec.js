@@ -21,8 +21,9 @@ test('a gate that keeps failing stops the task, and the board shows what failed'
 
   await page.getByRole('button', { name: 'Run the checks now' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Run just now in the worktree' })).toBeVisible()
-  await expect(page.getByRole('row', { name: 'plan written Fail' })).toBeVisible()
-  await expect(page.getByRole('row', { name: 'questions answered Pass' })).toBeVisible()
+  const checks = page.getByRole('list', { name: 'Checks' }).getByRole('listitem')
+  await expect(checks.filter({ hasText: 'plan written' }).getByRole('img', { name: 'Failed' })).toBeVisible()
+  await expect(checks.filter({ hasText: 'questions answered' }).getByRole('img', { name: 'Passed' })).toBeVisible()
   await expect(page.getByLabel('Output of plan written')).toContainText('test -f plan/add-due-dates/proposal.md')
 
   // The user tells the agent what to do; a fresh one plans with it.

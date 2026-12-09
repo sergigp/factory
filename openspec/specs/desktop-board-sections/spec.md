@@ -63,7 +63,7 @@ Every card and row SHALL show the task's "#<number>" in muted text (left out whi
 - **THEN** its title button reads its title alone
 
 ### Requirement: Phase badge
-Every card and row SHALL show the task's phase as a badge with its name ("Planning", "Ready to build", "Building", …), in the phase's own text and ground colours, including Review, Revise and Merging; no two phases SHALL share a ground. On the board (sections and Activity) and in the Archive's rows a badge SHALL have no dot and be as wide as its text: 20px tall, 0 8px padding, 11px text in weight 600, radius 4. In a row, the badge SHALL come first, after the queue's handle and place, left-aligned in a column 104px wide, so the badges of a section line up without being stretched whatever the phase. A task cancelled SHALL show the "Cancelled" badge, never "Closed". Every phase badge of the app (Activity, task screen) SHALL use the same colours.
+Every card and row SHALL show the task's phase as a badge with its name ("Planning", "Ready to build", "Building", …), in the phase's own text and ground colours, including Review, Revise and Merging; no two phases SHALL share a ground. Everywhere in the app (board, Archive, task screen) a badge SHALL have no dot and be as wide as its text: 20px tall, 0 8px padding, 11px text in weight 600, radius 4. In a row, the badge SHALL come first, after the queue's handle and place, left-aligned in a column 104px wide, so the badges of a section line up without being stretched whatever the phase. A task cancelled SHALL show the "Cancelled" badge, never "Closed". Every phase badge of the app (Activity, task screen) SHALL use the same colours.
 
 #### Scenario: Badge
 - **WHEN** a task in merging is in Pull requests
@@ -80,6 +80,10 @@ Every card and row SHALL show the task's phase as a badge with its name ("Planni
 #### Scenario: As wide as its text
 - **WHEN** Done recently shows a "Closed" row and a "Cancelled" row
 - **THEN** each badge starts at the left of its column, shows no dot, and the two badges differ in width
+
+#### Scenario: Task screen
+- **WHEN** a closed task is opened
+- **THEN** its "Closed" badge beside the title shows no dot
 
 ### Requirement: Needs you cards
 Needs you SHALL show one card per task, in the order the factory lists them, with the phase badge first, the title, one line saying why and since when ("<why> · waiting <elapsed since its last update>"), its main action as the card's one primary button, and at most one secondary action: a text link (see `desktop-board`, "Text links"), or for the pull request the pull request button at normal button height (see "Pull request links"), by its need, first match wins as in "What a task waits for".

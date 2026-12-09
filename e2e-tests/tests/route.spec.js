@@ -34,13 +34,13 @@ test('the user makes a pull request need a person, then lets it merge alone agai
   const toHuman = routeRequest(page)
   await route.getByRole('button', { name: 'Needs a person' }).click()
   expect((await toHuman).postDataJSON()).toEqual({ route: 'human' })
-  await expect(route.getByText('Needs a person (set by you)', { exact: true })).toBeVisible()
+  await expect(route.locator('.route-facts')).toHaveText(/^MergeNeeds a person set by you/)
   expect(factory.status('add-due-dates').route).toMatchObject({ kind: 'human', set_by_person: true })
 
   const toAuto = routeRequest(page)
   await route.getByRole('button', { name: 'Can merge alone' }).click()
   expect((await toAuto).postDataJSON()).toEqual({ route: 'auto' })
-  await expect(route.getByText('Merges alone (set by you)', { exact: true })).toBeVisible()
+  await expect(route.locator('.route-facts')).toHaveText(/^MergeMerges alone set by you/)
   expect(factory.status('add-due-dates').route).toMatchObject({ kind: 'auto', set_by_person: true })
 })
 

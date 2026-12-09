@@ -16,7 +16,7 @@ it("should show the transcript of a session log", async () => {
   onBoardWith(withAFailedSession());
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
-  await user.click(screen.getByRole("button", { name: "Activity" }));
+  await user.click(screen.getByRole("button", { name: /^Sessions and logs/ }));
   theFake().hold("followLog");
 
   await user.click(screen.getAllByRole("button", { name: "Open log" })[0]!);
@@ -139,7 +139,7 @@ it("should close", async () => {
   onBoardWith(withAFailedSession());
   const user = await renderApp();
   await openTask(user, "Generate shell completions for bash, zsh and fish.");
-  await user.click(screen.getByRole("button", { name: "Activity" }));
+  await user.click(screen.getByRole("button", { name: /^Sessions and logs/ }));
   await user.click(screen.getAllByRole("button", { name: "Open log" })[0]!);
 
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));

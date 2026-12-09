@@ -1,5 +1,4 @@
 import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { Refusal, type AgentSession, type HistoryEntry, type Phase } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
@@ -85,27 +84,18 @@ it("should read the newest session without an end as running", async () => {
   ]);
 });
 
-it("should open a failed gate round to show its checks", async () => {
+it("should say a failed gate round in one line with its phase, leaving its checks to the Checks document", async () => {
   onABoardWith(
     aFakeTask(
       { slug: "shell-completions", phase: "building", blocked: "round cap reached in building; gate failed: lint", failed_checks: "lint" },
       { history: [entry(ago(4), "gate failed", "building", "building", "lint")] },
     ),
   );
-  const user = userEvent.setup();
   renderInApp(<Sessions task={await boardTask("shell-completions")} />);
-  const round = (await screen.findAllByRole("button", { name: "Checks failed: lint" }).catch(() => []))[0];
-  const closed = screen.queryByRole("table") === null;
 
-  if (round) {
-    await user.click(round);
-  }
+  const round = (await screen.findAllByText("Checks failed: lint"))[0]!;
 
-  expect([
-    closed,
-    screen.queryAllByRole("row").map((row) => row.textContent),
-    screen.queryByLabelText("Output of lint")?.textContent?.split("\n")[0],
-  ]).toEqual([true, ["buildPass", "testPass", "lintFail"], "error: unused import: `clap_complete::Shell`"]);
+  expect([round.closest("li")?.querySelector(".badge")?.textContent, round.classList.contains("tone-failure"), screen.queryByRole("list", { name: "Checks" })]).toEqual(["Building", true, null]);
 });
 
 it("should show the timeline still when the scheduler cannot be read", async () => {

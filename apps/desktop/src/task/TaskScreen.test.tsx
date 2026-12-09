@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { Refusal, type AgentSession, type Comment, type Finding, type HistoryEntry, type Phase, type PlanFile, type ProjectBoard, type Question, type SchedulerStatus } from "../api/factory";
+import { Refusal, type AgentSession, type Finding, type HistoryEntry, type Phase, type PlanFile, type ProjectBoard, type Question, type SchedulerStatus } from "../api/factory";
 import type { FakeProject } from "../api/fake-project";
 import type { FakeTask } from "../api/fake-task";
 import { anArchivedFakeTask } from "../test-support/archived-fake-task-builder";
@@ -19,7 +19,6 @@ const CONFIG = "Read defaults from a config file in the home directory.";
 const DUE_DATES = "Set a due date on a todo and see what is overdue.";
 const JSON_FLAG = "A --json flag on the list command, for scripts.";
 const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
-const IMPORT = "Import todos from a CSV file.";
 const PRIORITY = "Give each todo a priority and sort by it.";
 const ARCHIVE = "Move finished todos out of the main list into an archive file.";
 const TAGS = "Tag a todo and list by tag.";
@@ -47,7 +46,7 @@ it("should not say where the task stands in the top bar", async () => {
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   const waiting = screen.getByRole("banner").textContent;
-  await user.click(screen.getByRole("button", { name: "‹ Board" }));
+  await user.click(screen.getByRole("button", { name: /^Board/ }));
   await openTask(user, JSON_FLAG);
   const building = screen.getByRole("banner").textContent;
 
@@ -64,18 +63,6 @@ it("should show the board's top bar with the board current", async () => {
   expect([tab.getAttribute("aria-current"), tab.textContent, screen.queryByRole("button", { name: /^Next/ }), screen.queryByText(/of \d+ waiting on you/)]).toEqual(["page", "Board2", null, null]);
 });
 
-it("should go back to the board from the breadcrumb", async () => {
-  onABoardWith(aPlannedTask());
-  const user = await renderApp();
-  await openTask(user, DUE_DATES);
-  const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-  const said = crumbs.textContent;
-
-  await user.click(within(crumbs).getByRole("button", { name: "‹ Board" }));
-
-  expect([said, screen.queryByRole("navigation", { name: "Breadcrumb" }), screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })]).toEqual([expect.stringMatching(/^‹ Board\/#\d+$/), null, expect.anything()]);
-});
-
 it("should go back to the board from the board tab", async () => {
   onABoardWith(aPlannedTask());
   const user = await renderApp();
@@ -83,7 +70,7 @@ it("should go back to the board from the board tab", async () => {
 
   await user.click(within(screen.getByRole("navigation", { name: "Screens" })).getByRole("button", { name: /^Board/ }));
 
-  expect([screen.queryByRole("navigation", { name: "Breadcrumb" }), screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })]).toEqual([null, expect.anything()]);
+  expect(screen.queryByRole("button", { name: (name) => name.endsWith(DUE_DATES) })).not.toBeNull();
 });
 
 it("should show the document list on a backlog task", async () => {
@@ -96,13 +83,15 @@ it("should show the document list on a backlog task", async () => {
   expect([documentRows(), current(), proposal.hasAttribute("disabled")]).toEqual([["Your request", "Proposal after planning", "Activity"], "Your request", true]);
 });
 
-it("should go back to the archive from an archived task", async () => {
+it("should mark the archive tab on a task opened from it, and go back there", async () => {
   onABoardWith(anArchivedTask());
   const { asked } = renderInApp(<TaskScreen slug="add-done-command" projects={[emptyProject()]} project={emptyProject()} from="archive" onProject={() => {}} />);
 
-  await userEvent.click(within(await screen.findByRole("navigation", { name: "Breadcrumb" })).getByRole("button", { name: "‹ Archive" }));
+  const tab = within(await screen.findByRole("navigation", { name: "Screens" })).getByRole("button", { name: "Archive" });
+  const marked = tab.getAttribute("aria-current");
+  await userEvent.click(tab);
 
-  expect(asked.routes).toEqual([{ name: "archive" }]);
+  expect([marked, asked.routes]).toEqual(["page", [{ name: "archive" }]]);
 });
 
 it("should show a question in the needs you card", async () => {
@@ -489,7 +478,7 @@ it("should show a merged task's outcome and figures", async () => {
 
   const card = outcome();
   expect([
-    ["✓ Merged", "7 Dec 16:30 · squashed into main · worktree and branch removed", "1 h 16 m", "$11.45", "9 findings", "all decided"].map((text) => within(card).queryByText(text) !== null),
+    ["✓ Merged", "7 Dec 16:30", "1 h 16 m", "$11.45", "9 findings", "all decided"].map((text) => within(card).queryByText(text) !== null),
     within(card).queryByRole("link", { name: /^Open PR/ }) !== null,
     screen.getByRole("main").textContent?.match(/Closed/g)?.length ?? 0,
   ]).toEqual([[true, true, true, true, true, true], true, 0]);
@@ -604,7 +593,7 @@ it("should mark the selected document and grey placeholders", async () => {
 
   await select(user, "Tasks 2 of 5");
   const selected = current();
-  await user.click(screen.getByRole("button", { name: "‹ Board" }));
+  await user.click(screen.getByRole("button", { name: /^Board/ }));
   await openTask(user, CONFIG);
   const open = within(documents()).getByRole("button", { name: /^Questions/ }).lastElementChild;
 
@@ -694,7 +683,7 @@ it("should show the task list grouped with its progress", async () => {
 
   const group = within(shownDocument("Tasks")).getByRole("region", { name: "Walking skeleton" });
   expect([
-    within(group).getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked),
+    within(group).getAllByRole("img").map((mark) => mark.getAttribute("aria-label") === "Done"),
     within(shownDocument("Tasks")).getByRole("progressbar").getAttribute("value"),
   ]).toEqual([[true, true, false, false, false], "2"]);
 });
@@ -721,14 +710,14 @@ it("should list every question with its answer", async () => {
   await select(user, "Questions 3 open · 4");
 
   expect(within(shownDocument("Questions")).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
-    "Q1Where should the file live?In ~/.config/todo/, following XDG.",
-    "Q2Which format should the config file use?Not answered yet",
-    "Q3What wins when a flag and the config file disagree?Not answered yet",
-    "Q4Which settings should the first version support?Not answered yet",
+    "Q1Where should the file live?AnswerIn ~/.config/todo/, following XDG.",
+    "Q2Which format should the config file use?AnswerNot answered yet",
+    "Q3What wins when a flag and the config file disagree?AnswerNot answered yet",
+    "Q4Which settings should the first version support?AnswerNot answered yet",
   ]);
 });
 
-it("should show the findings table", async () => {
+it("should list the findings with their severity and status", async () => {
   onABoardWith(aTaskWithFindingsToDecide());
   await theFake().answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "fix", F4: "leave" }, comment: "" });
   const user = await renderApp();
@@ -737,8 +726,14 @@ it("should show the findings table", async () => {
 
   await select(user, /^Findings/);
 
-  const findings = within(shownDocument("Findings")).getByRole("heading", { name: "Findings of verification · 5" }).closest("section");
-  expect(within(findings!).getAllByRole("row").map((row) => row.lastElementChild?.textContent)).toEqual(["Status", "Fixed", "To fix", "Fixed", "Left", "Left"]);
+  const findings = within(shownDocument("Findings")).getByRole("list", { name: "Findings of verification" });
+  expect(within(findings).getAllByRole("listitem").map((finding) => [finding.querySelector(".badge")?.textContent, finding.querySelector(".chip")?.textContent, finding.querySelector("code")?.textContent])).toEqual([
+    ["Medium", "Fixed", "tests/sort.rs:8"],
+    ["High", "To fix", "src/todo.rs:42"],
+    ["Low", "Fixed", "src/todo.rs:12"],
+    ["Medium", "Left", "src/cli/add.rs:17"],
+    ["Low", "Left", "src/cli/list.rs:30"],
+  ]);
 });
 
 it("should list gate rounds in checks and say not run yet", async () => {
@@ -747,12 +742,19 @@ it("should list gate rounds in checks and say not run yet", async () => {
   await openTask(user, JSON_FLAG);
   await select(user, /^Checks/);
   const none = within(shownDocument("Checks")).getByText("The checks have not run yet.") !== null;
-  await user.click(screen.getByRole("button", { name: "‹ Board" }));
+  await user.click(screen.getByRole("button", { name: /^Board/ }));
 
   await openTask(user, COMPLETIONS);
   await select(user, /^Checks/);
 
-  expect([none, (await within(shownDocument("Checks")).findAllByRole("button", { name: "Checks failed: lint" })).length > 0, screen.getByRole("button", { name: /^Checks 1 failing/ }) !== null]).toEqual([true, true, true]);
+  const round = within(await within(shownDocument("Checks")).findByRole("list", { name: "Gate rounds" })).getAllByRole("listitem", { name: "" })[0]!;
+  expect([
+    none,
+    [round.querySelector(".badge")?.textContent, round.querySelector(".gate-head .strong")?.textContent],
+    within(round).getAllByRole("img").map((mark) => mark.getAttribute("aria-label")),
+    within(round).getByLabelText("Output of lint") !== null,
+    screen.getByRole("button", { name: /^Checks 1 failing/ }) !== null,
+  ]).toEqual([true, ["Building", "Checks failed"], ["Passed", "Passed", "Failed"], true, true]);
 });
 
 it("should say what the branch changes", async () => {
@@ -763,45 +765,6 @@ it("should say what the branch changes", async () => {
   await select(user, "Changes 14 files");
 
   expect(within(shownDocument("Changes")).getByText("14 files changed, +220 −31")).toBeInTheDocument();
-});
-
-it("should show the pull request and its comments", async () => {
-  startNewFake({ projects: [aProjectWithAPullRequest()], clock: fakeClock(TEST_NOW) });
-  const user = await renderApp();
-  await openTask(user, TAGS);
-
-  await select(user, "Pull request #48");
-
-  const shown = shownDocument("Pull request");
-  expect(await within(shown).findByRole("heading", { name: "Comments on the pull request · 2" })).toBeInTheDocument();
-  expect(within(shown).getByRole("region", { name: "Pull request #48" })).toBeInTheDocument();
-});
-
-it("should list the comments of the pull request with their outcomes", async () => {
-  onABoardWith(aTaskInReview());
-  theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
-  const user = await renderApp();
-
-  await openTask(user, SORT);
-  await select(user, "Pull request #14");
-
-  const comments = (await screen.findByRole("heading", { name: "Comments on the pull request · 3" })).closest("section")!;
-  expect(within(comments).getAllByRole("listitem").map((comment) => Array.from(comment.children).map((line) => line.textContent))).toEqual([
-    ["alice · src/todo.rs:42", "Call it created_at.", "Done: renamed"],
-    ["coderabbit bot", "Export as CSV too?", "Follow-up export-todos-csv: split later"],
-    ["bob", "Looks good, one nit.", "Waiting for the agent"],
-  ]);
-});
-
-it("should open the follow-up task of a comment", async () => {
-  onABoardWith(aTaskInReview());
-  theFake().setComments("todo-cli", "sort-by-created-date", REVIEW_COMMENTS);
-  const { asked } = renderInApp(<TaskScreen slug="sort-by-created-date" projects={[]} project={await boardProject("todo-cli")} onProject={() => {}} />);
-
-  await userEvent.click(await screen.findByRole("button", { name: "Pull request #14" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Follow-up export-todos-csv: split later" }));
-
-  expect(asked.routes).toEqual([{ name: "task", slug: "export-todos-csv" }]);
 });
 
 it("should show cost and tokens per phase", async () => {
@@ -820,10 +783,12 @@ it("should show cost and tokens per phase", async () => {
 
   await userEvent.click(await screen.findByRole("button", { name: "Cost and tokens $11.63+" }));
 
-  const rows = Array.from(shownDocument("Cost and tokens").querySelectorAll(".usage .usage-head")).map((row) => row.textContent);
-  expect([rows, shownDocument("Cost and tokens").querySelector(".usage-tokens")?.textContent]).toEqual([
-    ["Planning · 12 m · $4.23", "Building · 1 h 5 m · $7.40+", "Total · 1 h 17 m · $11.63+"],
-    "120.0k output · 2.5M cache write",
+  const rows = within(within(shownDocument("Cost and tokens")).getByRole("table")).getAllByRole("row").map((row) => Array.from(row.children).map((cell) => cell.textContent));
+  expect(rows).toEqual([
+    ["Phase", "Agent time", "Cost", "Output tokens", "Cache write"],
+    ["Planning", "12 m", "$4.23", "120.0k", "2.5M"],
+    ["Building", "1 h 5 m", "$7.40+", "60.0k", "1.3M"],
+    ["Total", "1 h 17 m", "$11.63+", "180.0k", "3.8M"],
   ]);
 });
 
@@ -837,7 +802,7 @@ it("should list the timeline in sessions and logs", async () => {
   expect(await within(shownDocument("Sessions and logs")).findByRole("list", { name: "Timeline" })).toBeInTheDocument();
 });
 
-it("should list the activity by day", async () => {
+it("should list the activity newest first, with the day only when not today, as the board does", async () => {
   const now = new Date(2026, 11, 4, 12, 0);
   startNewFake({ projects: [aFakeProject([aPlannedTask(now)])], clock: fakeClock(now) });
   await theFake().build("todo-cli", "add-due-dates");
@@ -846,116 +811,29 @@ it("should list the activity by day", async () => {
 
   await select(user, "Activity");
 
-  expect(days(shownDocument("Activity"))).toEqual([
-    [
-      "Today",
-      [
-        ["12:00", "Agent", "Building agent · running for <1 m"],
-        ["12:00", "You", "You approved the plan."],
-        ["11:35", "Factory", "Moved to Ready to build: checks passed."],
-        ["11:11", "You", "You answered: Q1."],
-        ["11:08", "Factory", "Stopped for you: the planner has questions."],
-        ["11:00", "You", "You started planning."],
-      ],
-    ],
-    ["2 Dec", [["12:00", "You", "Task added to the backlog."]]],
+  expect(feedRows(shownDocument("Activity"))).toEqual([
+    ["12:00", "Ready to build → Building by you"],
+    ["12:00", "Agent started Building"],
+    ["11:35", "Planning → Ready to build waits for you"],
+    ["11:11", "You answered"],
+    ["11:08", "Stopped in Planning, needs you"],
+    ["11:00", "Backlog → Planning by you"],
+    ["2 Dec 12:00", "Added to the backlog"],
   ]);
 });
 
-it("should show failed attempts in a row as one group", async () => {
-  onABoardWith(aTaskThatFailedThreeRuns());
-  const user = await renderApp();
-  await openTask(user, IMPORT);
-
-  await select(user, "Activity");
-
-  const activity = shownDocument("Activity");
-  const group = activityRows(activity).find((row) => row.textContent?.includes("failed attempts"));
-  expect([
-    group?.querySelector(".activity-text")?.textContent,
-    group?.classList.contains("tone-danger"),
-    within(group!).getByRole("button", { name: "Show attempts" }).getAttribute("aria-expanded"),
-    activity.textContent?.includes("/home/"),
-  ]).toEqual([expect.stringMatching(/^3 failed attempts in Building · \d\d:\d\d to \d\d:\d\d · exited with status 1$/), true, "false", false]);
-});
-
-it("should expand a group of failed attempts", async () => {
-  onABoardWith(aTaskThatFailedThreeRuns());
-  const user = await renderApp();
-  await openTask(user, IMPORT);
-  await select(user, "Activity");
-
-  await user.click(within(shownDocument("Activity")).getByRole("button", { name: "Show attempts" }));
-
-  const attempts = within(shownDocument("Activity")).getByRole("list", { name: "Attempts" });
-  expect(within(attempts).getAllByRole("listitem").map((row) => row.querySelector(".activity-text")?.textContent)).toEqual([
-    "Building agent · 1m 0s · exited with status 1",
-    "Building agent · 1m 0s · exited with status 1",
-    "Building agent · 1m 0s · exited with status 1",
-  ]);
-});
-
-it("should say the reason of a plan gap once in the activity", async () => {
-  onABoardWith(aTaskWithFindingsToDecide());
-  await sendBackForAPlanGap();
-  const user = await renderApp();
-  await openTask(user, PRIORITY);
-
-  await select(user, "Activity");
-
-  const activity = shownDocument("Activity");
-  expect([activityTexts(activity).slice(0, 3), activity.textContent?.split(REASON).length]).toEqual([
-    [`Back to Planning for a gap in the plan: ${REASON}.`, "Verification agent · 0m 6s · reported a gap in the plan", "You answered: F2=fix, F4=plan."],
-    2,
-  ]);
-});
-
-it("should cut a long note in the activity behind more", async () => {
-  onABoardWith(aPlannedTask());
-  const feedback = "Accept relative dates. ".repeat(14).slice(0, 300);
-  await theFake().feedback("todo-cli", "add-due-dates", feedback);
-  const user = await renderApp();
-  await openTask(user, DUE_DATES);
-  await select(user, "Activity");
-  const feedbackRow = () => activityRows(shownDocument("Activity")).find((row) => row.textContent?.includes("You sent the plan back"));
-  const seen = [feedbackRow()?.querySelector(".grow")?.textContent];
-
-  await user.click(within(feedbackRow()!).getByRole("button", { name: "more" }));
-  seen.push(feedbackRow()?.querySelector(".grow")?.textContent);
-  await user.click(within(feedbackRow()!).getByRole("button", { name: "less" }));
-  seen.push(feedbackRow()?.querySelector(".grow")?.textContent);
-
-  expect(seen).toEqual([`You sent the plan back: ${feedback.slice(0, 140)}….more`, `You sent the plan back: ${feedback}.less`, `You sent the plan back: ${feedback.slice(0, 140)}….more`]);
-});
-
-it("should open a session's log without changing the document", async () => {
+it("should open a session's log from its row without changing the document", async () => {
   onABoardWith(aPlannedTask());
   await theFake().build("todo-cli", "add-due-dates");
   const user = await renderApp();
   await openTask(user, DUE_DATES);
   await select(user, "Activity");
-  const session = activityRows(shownDocument("Activity")).find((row) => row.textContent?.includes("Building agent"));
 
-  await user.click(within(session!).getByRole("button", { name: "Open log" }));
+  await user.click(within(shownDocument("Activity")).getByRole("button", { name: /Agent started Building$/ }));
 
   const log = newestLog((await theFake().task("todo-cli", "add-due-dates")).sessions);
   const dialog = screen.getByRole("dialog", { name: "Agent session" });
   expect([current(), within(dialog).queryByText(log) !== null]).toEqual(["Activity", true]);
-});
-
-it("should open the log a note names", async () => {
-  onABoardWith(aTaskThatFailedThreeRuns());
-  const user = await renderApp();
-  await openTask(user, IMPORT);
-  await select(user, "Activity");
-  const stopped = activityRows(shownDocument("Activity")).find((row) => row.textContent?.includes("Stopped for you"));
-  const sentence = stopped?.querySelector(".activity-text")?.textContent;
-
-  await user.click(within(stopped!).getByRole("button", { name: "Open log" }));
-
-  const log = newestLog((await theFake().task("todo-cli", "import-from-csv")).sessions);
-  const dialog = screen.getByRole("dialog", { name: "Agent session" });
-  expect([sentence, current(), within(dialog).queryByText(log) !== null]).toEqual(["Stopped for you: the agent exited with status 1 without reporting an outcome.", "Activity", true]);
 });
 
 it("should show the task loading", () => {
@@ -978,7 +856,7 @@ it("should go back to the board", async () => {
   onABoardWith(aPlannedTask());
   const { asked } = renderInApp(<TaskScreen slug="add-due-dates" projects={[emptyProject()]} project={emptyProject()} onProject={() => {}} />);
 
-  await userEvent.click(await screen.findByRole("button", { name: "‹ Board" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Board/ }));
 
   expect(asked.routes).toEqual([{ name: "board" }]);
 });
@@ -987,31 +865,6 @@ it("should go back to the board", async () => {
  * you, not in the queue. */
 const EMPTY_QUEUE: SchedulerStatus = { max_agents: 2, running: [], queue: [], usage_limit_resets_at: undefined };
 const CODE_KEPT = "The code built so far stays in the worktree. The planner changes the plan from your decision, and the work goes on from that code.";
-
-/** An inline comment done, a bot's comment made a follow-up, and one waiting. */
-const REVIEW_COMMENTS: readonly Comment[] = [
-  {
-    id: "r12",
-    kind: "inline",
-    author: "alice",
-    bot: false,
-    path: "src/todo.rs",
-    line: 42,
-    body: "Call it created_at.",
-    created_at: "2026-12-04T10:00:00Z",
-    outcome: { kind: "done", note: "renamed" },
-  },
-  {
-    id: "c7",
-    kind: "conversation",
-    author: "coderabbit",
-    bot: true,
-    body: "Export as CSV too?",
-    created_at: "2026-12-04T10:05:00Z",
-    outcome: { kind: "follow-up", note: "split later", follow_up: "export-todos-csv" },
-  },
-  { id: "c8", kind: "conversation", author: "bob", bot: false, body: "Looks good, one nit.", created_at: "2026-12-04T10:10:00Z" },
-];
 
 const REASON = "the plan must answer: The flag is --priority, the plan says --prio";
 
@@ -1025,22 +878,9 @@ function aside(): HTMLElement {
   return screen.getByRole("complementary");
 }
 
-/** The activity's items in `within`, the latest first, without the attempts of a group. */
-function activityRows(within: HTMLElement): HTMLElement[] {
-  return Array.from(within.querySelectorAll<HTMLElement>(".activity-day > .activity-list > li"));
-}
-
-/** What each item of the activity in `within` says. */
-function activityTexts(within: HTMLElement): string[] {
-  return activityRows(within).map((row) => row.querySelector(".activity-text")?.textContent ?? "");
-}
-
-/** The activity in `within` by day: each heading, and each item's time, who acted and what it says. */
-function days(within: HTMLElement): [string, string[][]][] {
-  return Array.from(within.querySelectorAll(".activity-day")).map((day) => [
-    day.querySelector("h3")?.textContent ?? "",
-    Array.from(day.querySelectorAll(":scope > .activity-list > li")).map((row) => [".when", ".actor", ".activity-text"].map((part) => row.querySelector(part)?.textContent ?? "")),
-  ]);
+/** The rows of the activity feed in `within`: each one's time and what it says. */
+function feedRows(within: HTMLElement): string[][] {
+  return Array.from(within.querySelectorAll(".feed > li")).map((row) => [row.querySelector(".feed-time")?.textContent ?? "", row.querySelector(".feed-text")?.textContent ?? ""]);
 }
 
 /** The log of the newest of `sessions`. */
@@ -1211,29 +1051,6 @@ function aTaskStoppedByLint(): FakeTask {
         entry(ago(7), "gate failed", "building", "building", "lint"),
         entry(ago(4), "gate failed", "building", "building", "lint"),
         entry(ago(4), "needs-human", "building", "building", stopped),
-      ],
-    },
-  );
-}
-
-/** A task stopped in building after three runs whose agent exited with status 1 a minute in. */
-function aTaskThatFailedThreeRuns(): FakeTask {
-  const runs = [ago(29), ago(20), ago(11)];
-  const logOf = (at: string) => `${at.replace(/[-:]/g, "").slice(0, 15)}Z-building.jsonl`;
-  const stalled = (at: string) => `the agent exited with status 1 without reporting an outcome; its log is /home/me/.factory/factory/tasks/import-from-csv/logs/agents/${logOf(at)}`;
-  return aFakeTask(
-    { ...started("import-from-csv"), description: IMPORT, phase: "building", blocked: "building stopped after 3 failed runs", updated_at: ago(10) },
-    {
-      asked: true,
-      sessions: runs.map((at) => ({ at, phase: "building", log: logOf(at), ended: "the agent exited with status 1", seconds: 60, outcome: undefined, usage: undefined })),
-      history: [
-        entry(ago(24 * 60), "created", "backlog", "backlog"),
-        entry(ago(40), "approved", "ready-to-build", "building"),
-        ...runs.flatMap((at) => [
-          entry(at, "agent started", "building", "building"),
-          entry(new Date(Date.parse(at) + 60_000).toISOString(), "agent stalled", "building", "building", stalled(at)),
-        ]),
-        entry(ago(10), "needs-human", "building", "building", stalled(runs[2] ?? "")),
       ],
     },
   );

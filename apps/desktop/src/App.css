@@ -526,23 +526,18 @@ textarea.input {
 
 /* Phase badge */
 
+/* A phase's label in its colours: no dot, as wide as its text. */
 .badge.badge-phase {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
+  height: 20px;
+  padding: 0 var(--space-2);
   font-size: var(--font-size-xs);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
   border-radius: var(--radius-s);
-}
-
-.badge.badge-phase::before {
-  width: 6px;
-  height: 6px;
-  content: "";
-  background: currentColor;
-  border-radius: 50%;
 }
 
 .badge-backlog { color: var(--phase-backlog-text); background: var(--phase-backlog-ground); }
@@ -685,21 +680,6 @@ textarea.input {
   flex: none;
   justify-content: flex-start;
   width: 104px;
-}
-
-/* The board's phase label: no dot, as wide as its text. */
-.board .badge.badge-phase,
-.done-rows .badge.badge-phase {
-  height: 20px;
-  padding: 0 var(--space-2);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.board .badge.badge-phase::before,
-.done-rows .badge.badge-phase::before {
-  content: none;
 }
 
 .row .row-main {
@@ -1494,23 +1474,6 @@ textarea.input {
   color: var(--text-faint);
 }
 
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.breadcrumb-back {
-  padding: 0;
-  color: var(--text-muted);
-  background: none;
-  border: 0;
-}
-
-.breadcrumb-divider {
-  color: var(--border-strong);
-}
-
 /* The task screen: the state card, the documents, the fact side */
 .split-main > * {
   flex: none;
@@ -1571,12 +1534,15 @@ textarea.input {
   list-style: none;
 }
 
+/* The row's text lines up with its group's heading; its ground reaches a little past it. */
 .document-row {
+  position: relative;
+  left: calc(-1 * var(--space-2));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  width: 100%;
+  width: calc(100% + var(--space-2));
   height: 32px;
   padding: 0 var(--space-2);
   text-align: left;
@@ -1606,19 +1572,13 @@ textarea.input {
   font-weight: var(--weight-regular);
 }
 
-.document-row[aria-current="true"] .document-count.tone-done {
-  font-weight: var(--weight-medium);
+.document-count.tone-done {
+  font-weight: var(--weight-bold);
 }
 
 .tone-running,
 .tone-done {
   color: var(--running);
-}
-
-.split-aside .history li {
-  align-items: center;
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-soft);
 }
 
 .tone-failure {
@@ -1678,11 +1638,7 @@ textarea.input {
 
 .task-progress {
   width: 100%;
-  accent-color: var(--phase-building-text);
-}
-
-.task-progress.done {
-  accent-color: var(--running);
+  accent-color: var(--text-muted);
 }
 
 a.button {
@@ -1718,8 +1674,49 @@ a.button {
   font-weight: var(--weight-bold);
 }
 
-.checklist li.done {
-  color: var(--running);
+.checklist-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.checklist-group h3 {
+  font-size: var(--font-size-l);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--font-size-l);
+  line-height: 1.55;
+}
+
+.checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* A task's box: ticked when done, empty while open. */
+.task-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-s);
+  font-weight: var(--weight-bold);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-s);
+}
+
+.checklist li.done .task-mark {
+  color: var(--on-dark);
+  background: var(--text-muted);
+  border-color: var(--text-muted);
 }
 
 .aside-status {
@@ -1727,13 +1724,27 @@ a.button {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* The task's phase, under its title, reads at a glance. */
+.aside-status .badge.badge-phase {
+  height: 26px;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-m);
+}
+
+.phases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .phases li {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 24px;
+  min-height: 30px;
 }
 
 .phase-dot {
@@ -1818,94 +1829,6 @@ a.button {
 
 .move-neutral h2 {
   color: var(--phase-backlog-text);
-}
-
-.history {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: 0;
-  list-style: none;
-}
-
-.usage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: 0;
-  list-style: none;
-}
-
-.usage li {
-  display: flex;
-  flex-direction: column;
-}
-
-.history li {
-  display: flex;
-  gap: var(--space-2);
-}
-
-/* An entry from another day says its date too: "3 Dec 14:50" in one line. */
-.history .when {
-  width: auto;
-  min-width: 52px;
-  white-space: nowrap;
-}
-
-/* Activity: a heading per day, an entry per line. Agent entries read
-   stronger than the moves of the human and the factory. */
-.activity {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.activity-day h3 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--font-size-s);
-  color: var(--text-muted);
-}
-
-.activity-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: 0;
-  list-style: none;
-}
-
-.activity-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.activity-light {
-  color: var(--text-muted);
-}
-
-.activity-agent .activity-text {
-  font-weight: var(--weight-medium);
-}
-
-.activity-item .actor {
-  flex: none;
-  width: 56px;
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-}
-
-.activity-item .actor-agent {
-  color: var(--phase-building-text);
-}
-
-.activity-attempts {
-  width: 100%;
-  margin-top: var(--space-1);
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--failure-border);
 }
 
 .standing {
@@ -2004,7 +1927,7 @@ a.button {
   font-weight: var(--weight-medium);
   color: var(--text-muted);
   background: var(--ground);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-s);
 }
 
 .badge.severity-critical,
@@ -3026,4 +2949,363 @@ a.button {
   order: 1;
   flex-basis: 100%;
   margin: 0;
+}
+
+/* The task's documents: text sized and spaced for reading */
+
+.card.task-document .markdown {
+  gap: var(--space-4);
+  max-width: 760px;
+  font-size: var(--font-size-l);
+  line-height: 1.7;
+}
+
+.card.task-document .markdown h1 {
+  font-size: var(--font-size-xl);
+}
+
+.card.task-document .markdown h2 {
+  margin-top: var(--space-3);
+  padding-top: var(--space-5);
+  font-size: var(--font-size-title);
+}
+
+.card.task-document .markdown > h2:first-child {
+  margin-top: 0;
+}
+
+.card.task-document .markdown h3 {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-l);
+}
+
+.card.task-document .markdown ul,
+.card.task-document .markdown ol {
+  gap: var(--space-2);
+}
+
+.card.task-document .markdown pre {
+  font-size: var(--font-size-m);
+  line-height: 1.55;
+}
+
+/* Code inside a sentence: a light ground sets it apart. */
+.markdown :not(pre) > code,
+.inline-code {
+  padding: 1px var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-m);
+  background: var(--ground);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-s);
+}
+
+/* A path or a location: a line of code of its own. */
+.code-line {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  overflow-x: auto;
+  font-size: var(--font-size-s);
+  white-space: pre;
+  background: var(--ground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+/* A neutral chip; a status chip takes the colours of what it says. */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: var(--ground);
+  border-radius: var(--radius-s);
+}
+
+.chip.status-fixed,
+.chip.route-auto {
+  color: var(--running);
+  background: var(--running-ground);
+}
+
+.chip.status-needs-decision,
+.chip.route-human {
+  color: var(--needs-text);
+  background: var(--needs-ground);
+}
+
+.chip.status-to-fix {
+  color: var(--phase-building-text);
+  background: var(--phase-building-ground);
+}
+
+.chip.status-plan-gap {
+  color: var(--failure);
+  background: var(--failure-ground);
+}
+
+.badge.severity-medium {
+  color: var(--phase-revise-text);
+  background: var(--phase-revise-ground);
+}
+
+/* Questions: each one, then its answer under it */
+.question-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+.question-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.question-list li:last-child {
+  border-bottom: 0;
+}
+
+.question-text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--font-size-l);
+  font-weight: var(--weight-medium);
+  line-height: 1.55;
+}
+
+.question-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-left: var(--space-page-x);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-l);
+  line-height: 1.55;
+  background: var(--surface-sunken);
+  border-left: 3px solid var(--border-strong);
+  border-radius: 0 var(--radius-m) var(--radius-m) 0;
+}
+
+/* Findings: one block each */
+.finding-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.finding:last-child {
+  border-bottom: 0;
+}
+
+.finding-summary {
+  font-size: var(--font-size-l);
+  line-height: 1.55;
+}
+
+/* Route */
+.route-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+}
+
+.route-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.route-facts dd {
+  margin: 0;
+}
+
+.route-facts .chip {
+  height: 26px;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-m);
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  font-size: var(--font-size-l);
+  line-height: 1.55;
+}
+
+/* Checks: each round with its phase, then a line per check */
+.gate-rounds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.gate-round {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.gate-head .when {
+  width: auto;
+  white-space: nowrap;
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.check-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.check-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: var(--font-size-s);
+  font-weight: var(--weight-bold);
+  border-radius: 50%;
+}
+
+.check-passed .check-mark {
+  color: var(--running);
+  background: var(--running-ground);
+}
+
+.check-failed .check-mark {
+  color: var(--failure);
+  background: var(--failure-ground);
+}
+
+.check-failed {
+  font-weight: var(--weight-medium);
+  color: var(--failure);
+}
+
+/* Cost and tokens */
+.usage-table th[scope="row"] {
+  font-weight: var(--weight-regular);
+  color: var(--text);
+  text-align: left;
+}
+
+.usage-table td,
+.usage-table th {
+  padding: var(--space-3) var(--space-3) var(--space-3) 0;
+}
+
+.usage-table .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-table tr.total th,
+.usage-table tr.total td {
+  font-weight: var(--weight-bold);
+  border-bottom: 0;
+}
+
+/* Sessions and logs */
+.rows.timeline li {
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.rows.timeline .when {
+  width: 96px;
+  white-space: nowrap;
+}
+
+/* The task's activity feed: rows that open nothing do not light up. */
+.feed .feed-time {
+  min-width: 80px;
+}
+
+.feed-row.still {
+  cursor: default;
+}
+
+.feed-row.still:hover {
+  background: none;
+}
+
+.feed-row.still::after {
+  content: none;
+}
+
+.rows.timeline .timeline-phase {
+  flex: none;
+  width: 112px;
+}
+
+/* Every document's title reads the same, over a rule. */
+.card.task-document > h2:first-child,
+.card.task-document .route > .document-head h2 {
+  font-size: var(--font-size-l);
+}
+
+.card.task-document .route {
+  gap: var(--space-4);
+}
+
+.card.task-document .route > .document-head {
+  padding-bottom: var(--space-head);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* The findings document: its list is the document, its title over a rule. */
+.card.task-document > .field.divided:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.card.task-document > .field.divided:first-child > h2 {
+  padding-bottom: var(--space-head);
+  font-size: var(--font-size-l);
+  border-bottom: 1px solid var(--border-soft);
 }

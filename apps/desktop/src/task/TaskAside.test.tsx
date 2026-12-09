@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { Refusal, type HistoryEntry, type Phase, type TaskDetail } from "../api/factory";
+import { Refusal, type ActivityEntry, type HistoryEntry, type Phase, type TaskDetail } from "../api/factory";
 import type { FakeTask } from "../api/fake-task";
 import { saveSettings } from "../api/settings";
 import { aPaidSession } from "../test-support/archived-fake-task-builder";
@@ -12,9 +12,9 @@ import { fakeDesktopWindow } from "../test-support/fake-shell";
 import { aFakeTask } from "../test-support/fake-task-builder";
 import { openTask, renderApp } from "../test-support/render-app";
 import { renderInApp } from "../test-support/render-in-app";
-import { activityItems } from "./activity";
 import { TaskAside } from "./TaskAside";
 import type { TaskDocument } from "./task-documents";
+import { taskFeed } from "./task-feed";
 
 const DUE_DATES = "Set a due date on a todo and see what is overdue.";
 const COMPLETIONS = "Generate shell completions for bash, zsh and fish.";
@@ -27,7 +27,7 @@ it("should head the side with the number and title", async () => {
   onABoardWith(aPlannedTask());
   theFake().setTitle("todo-cli", "add-due-dates", "Due dates");
 
-  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+  await renderAside(await theFake().task("todo-cli", "add-due-dates"));
 
   const heading = within(aside()).getByRole("heading", { level: 1 });
   expect([heading.previousElementSibling?.textContent, heading.textContent]).toEqual(["#4", "Due dates"]);
@@ -36,7 +36,7 @@ it("should head the side with the number and title", async () => {
 it("should head an untitled task with its description", async () => {
   onABoardWith(aPlannedTask());
 
-  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+  await renderAside(await theFake().task("todo-cli", "add-due-dates"));
 
   expect(within(aside()).getByRole("heading", { level: 1 }).textContent).toEqual(DUE_DATES.replace(/\.$/, "."));
 });
@@ -45,31 +45,26 @@ it("should not show the slug or the branch", async () => {
   onABoardWith(aPlannedTask());
   const detail = await theFake().task("todo-cli", "add-due-dates");
 
-  renderAside({ ...detail, task: { ...detail.task, branch: "feature/due-dates" } });
+  await renderAside({ ...detail, task: { ...detail.task, branch: "feature/due-dates" } });
 
   expect(aside().textContent).not.toMatch(/add-due-dates|feature\/due-dates/);
 });
 
-it("should say a merged task merged and when", async () => {
-  onABoardWith(aMergedTask());
+it("should show only the phase of an ended task under its title, the card on top saying how it ended", async () => {
+  onABoardWith(aMergedTask(), aCancelledTask());
 
-  renderAside(await theFake().task("todo-cli", "pin-todos"));
+  const first = await renderAside(await theFake().task("todo-cli", "pin-todos"));
+  const merged = statusLine();
+  first.unmount();
+  await renderAside(await theFake().task("todo-cli", "drop-colours"));
 
-  expect(within(aside()).getByText("✓ merged 7 Dec")).toHaveClass("tone-done");
-});
-
-it("should say a cancelled task was cancelled and when", async () => {
-  onABoardWith(aCancelledTask());
-
-  renderAside(await theFake().task("todo-cli", "drop-colours"));
-
-  expect(within(aside()).getByText("✕ cancelled 6 Dec")).toHaveClass("tone-muted");
+  expect([merged, statusLine()]).toEqual(["Closed", "Cancelled"]);
 });
 
 it("should not show the pull request card on a closed task", async () => {
   onABoardWith(aMergedTask());
 
-  renderAside(await theFake().task("todo-cli", "pin-todos"));
+  await renderAside(await theFake().task("todo-cli", "pin-todos"));
 
   expect(screen.queryByRole("region", { name: /^Pull request/ })).toBeNull();
 });
@@ -81,7 +76,7 @@ it("should say a task waits on you and for how long", async () => {
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(12), "needs-human", "planning", "planning", "the planner has questions")] },
     ),
   );
-  renderAside(await theFake().task("todo-cli", "config-file-support"));
+  await renderAside(await theFake().task("todo-cli", "config-file-support"));
 
   expect(within(aside()).getByText("● waiting on you · 12 m")).toHaveClass("tone-human");
 });
@@ -93,33 +88,33 @@ it("should say an agent is running", async () => {
       { history: [entry(days(1), "created", "backlog", "backlog"), entry(ago(5), "started", "backlog", "planning")] },
     ),
   );
-  renderAside(await theFake().task("todo-cli", "search-todos"));
+  await renderAside(await theFake().task("todo-cli", "search-todos"));
 
   expect(within(aside()).getByText("● agent running · 5 m")).toHaveClass("tone-running");
 });
 
 it("should say a backlog task is not started", async () => {
   onABoardWith(aBacklogTask());
-  renderAside(await theFake().task("todo-cli", "archive-done-todos"));
+  await renderAside(await theFake().task("todo-cli", "archive-done-todos"));
 
   expect(within(aside()).getByText("not started · added yesterday")).toBeInTheDocument();
 });
 
 it("should show the pull request card", async () => {
   onABoardWith(aTaskWithAPullRequest(), aPlannedTask());
-  const first = renderAside(await theFake().task("todo-cli", "tag-todos"));
+  const first = await renderAside(await theFake().task("todo-cli", "tag-todos"));
   const card = screen.getByRole("region", { name: "Pull request #48" });
   const lines = ["Open", "✓ tests", "✕ ci green", "No review yet", "branch up to date", "Open on GitHub ↗"].map((text) => within(card).queryByText(text) !== null);
   first.unmount();
 
-  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+  await renderAside(await theFake().task("todo-cli", "add-due-dates"));
 
   expect([lines, screen.queryByRole("region", { name: /^Pull request/ })]).toEqual([[true, true, true, true, true, true], null]);
 });
 
 it("should list the phases with their times", async () => {
   onABoardWith(aPlannedTask());
-  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+  await renderAside(await theFake().task("todo-cli", "add-due-dates"));
 
   const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
 
@@ -133,7 +128,7 @@ it("should list the phases with their times", async () => {
 it("should list an ended task's phases as done with the date it closed", async () => {
   onABoardWith(aMergedTask());
 
-  renderAside(await theFake().task("todo-cli", "pin-todos"));
+  await renderAside(await theFake().task("todo-cli", "pin-todos"));
 
   const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
   expect([phases.map((phase) => phase.getAttribute("aria-current")).filter(Boolean), phases[phases.length - 1]?.textContent, phases.map((phase) => phase.className)]).toEqual([
@@ -143,52 +138,42 @@ it("should list an ended task's phases as done with the date it closed", async (
   ]);
 });
 
-it("should say an ended task's cost in total", async () => {
-  onABoardWith(aMergedTask());
+it("should leave the cost to the card on top and the documents", async () => {
+  onABoardWith(aTaskWithAPullRequest());
 
-  renderAside(await theFake().task("todo-cli", "pin-todos"));
+  await renderAside(await theFake().task("todo-cli", "tag-todos"));
 
-  expect(within(aside()).getByText("$11.45").parentElement?.textContent).toEqual("$11.45 total");
+  expect([within(aside()).queryByText("Cost"), within(aside()).queryByRole("button", { name: "Detail ▸" })]).toEqual([null, null]);
 });
 
 it("should show a phase move with both phase labels", async () => {
   onABoardWith(aPlannedTask());
 
-  renderAside(await theFake().task("todo-cli", "add-due-dates"));
+  await renderAside(await theFake().task("todo-cli", "add-due-dates"));
 
   const latest = within(activitySection()).getAllByRole("listitem")[0]!;
   expect(["Planning", "Ready to build"].map((label) => within(latest).queryByText(label, { selector: ".badge" }) !== null)).toEqual([true, true]);
 });
 
-it("should show the cost and open its detail", async () => {
-  onABoardWith(aTaskWithAPullRequest());
-  const shown: TaskDocument[] = [];
-  renderAside(await theFake().task("todo-cli", "tag-todos"), (document) => shown.push(document));
-
-  await userEvent.click(within(aside()).getByRole("button", { name: "Detail ▸" }));
-
-  expect([within(aside()).getByText("$33.60") !== null, shown]).toEqual([true, ["usage"]]);
-});
-
 it("should list the latest activity entries and open all", async () => {
   onABoardWith(aPlannedTask());
   const shown: TaskDocument[] = [];
-  renderAside(await theFake().task("todo-cli", "add-due-dates"), (document) => shown.push(document));
+  await renderAside(await theFake().task("todo-cli", "add-due-dates"), (document) => shown.push(document));
 
   await userEvent.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
 
-  expect([activityLines(), shown]).toEqual([["Planning → Ready to build", "You answered: Q1.", "Stopped for you: the planner has questions.", "You started planning.", "Task added to the backlog."], ["activity"]]);
+  expect([activityLines(), shown]).toEqual([["Planning → Ready to build waits for you", "You answered", "Stopped in Planning, needs you", "Backlog → Planning by you", "Added to the backlog"], ["activity"]]);
 });
 
-it("should date an activity entry from another day", async () => {
+it("should give only the time of today's activity, and date the rest", async () => {
   startNewFake({ projects: [aFakeProject([aPlannedTask()])], clock: fakeClock(new Date(2026, 11, 4, 12, 0)) });
   const detail = await theFake().task("todo-cli", "add-due-dates");
-  const yesterday = { at: new Date(2026, 11, 3, 14, 50).toISOString(), event: "approved", from: "ready-to-build" as const, to: "building" as const, note: undefined };
-  const dated = { ...detail, history: [...detail.history.map((entry) => ({ ...entry, at: new Date(2026, 11, 3, 9, 0).toISOString() })), yesterday] };
+  const at = (hour: number) => new Date(2026, 11, 3 + (hour > 12 ? 1 : 0), hour, 50).toISOString();
+  const entry = (time: string): ActivityEntry => ({ task: "add-due-dates", entry: { kind: "history", at: time, phase: "building", event: "approved", from: "ready-to-build", to: "building" } });
 
-  renderInApp(<TaskAside detail={dated} readiness={READY} activity={activityItems(dated)} onShowDocument={() => {}} />);
+  await renderAside(detail, () => {}, [entry(at(14)), entry(at(9))]);
 
-  expect(within(activitySection()).getAllByRole("listitem")[0]?.firstElementChild?.textContent).toEqual("3 Dec 14:50");
+  expect(within(activitySection()).getAllByRole("listitem").map((item) => item.querySelector("time")?.textContent)).toEqual(["14:50", "3 Dec 09:50"]);
 });
 
 it("should offer open in vs code and cancel on a task at work", async () => {
@@ -205,7 +190,7 @@ it("should offer open in vs code and cancel on a task at work", async () => {
 it("should offer cancel alone on a task without a worktree", async () => {
   onABoardWith(aFakeTask({ slug: "queued-plan", phase: "planning" }));
 
-  renderAside(await theFake().task("todo-cli", "queued-plan"));
+  await renderAside(await theFake().task("todo-cli", "queued-plan"));
 
   expect(actionNames()).toEqual(["Cancel task"]);
 });
@@ -239,7 +224,7 @@ it("should offer no actions on a closed or cancelled task", async () => {
   onABoardWith(aMergedTask(), aCancelledTask());
   const shown = [];
   for (const slug of ["pin-todos", "drop-colours"]) {
-    const rendered = renderAside(await theFake().task("todo-cli", slug));
+    const rendered = await renderAside(await theFake().task("todo-cli", slug));
     shown.push(screen.queryByRole("region", { name: "Actions" }));
     rendered.unmount();
   }
@@ -251,7 +236,7 @@ it("should show an archived task without any move", async () => {
   onABoardWith(aMergedTask());
   const detail = await theFake().task("todo-cli", "pin-todos");
 
-  renderAside({ ...detail, task: { ...detail.task, archived: true } });
+  await renderAside({ ...detail, task: { ...detail.task, archived: true } });
 
   expect(screen.queryByRole("region", { name: "Actions" })).toBeNull();
 });
@@ -267,7 +252,7 @@ it("should show a task in a phase and on a route the app does not know without a
     within(aside()).getByText("Unknown", { selector: ".badge" }) !== null,
     routeLines(),
     screen.queryByRole("region", { name: "Actions" }),
-  ]).toEqual([true, ["Route", "Unknown route", "a newer server's"], null]);
+  ]).toEqual([true, ["Unknown route", "a newer server's"], null]);
 });
 
 it("should show the route with its reasons and complexity", async () => {
@@ -278,7 +263,7 @@ it("should show the route with its reasons and complexity", async () => {
 
   await openRoute(user);
 
-  expect([routeLines(), within(aside()).queryByText("Needs a person")]).toEqual([["Route", "Needs a person", MIGRATIONS, "Complexity: medium", "Can merge alone"], null]);
+  expect([routeLines(), within(aside()).queryByText("Needs a person")]).toEqual([["Needs a person", MIGRATIONS, "Complexity: medium", "Can merge alone"], null]);
 });
 
 it("should force a person on an auto route", async () => {
@@ -290,7 +275,7 @@ it("should force a person on an auto route", async () => {
 
   await user.click(within(route()).getByRole("button", { name: "Needs a person" }));
 
-  await waitFor(() => expect(routeLines()[1]).toEqual("Needs a person (set by you)"));
+  await waitFor(() => expect(routeLines()[0]).toEqual("Needs a person (set by you)"));
   expect(theFake().calls("setRoute")).toEqual([{ verb: "setRoute", args: ["todo-cli", SORT, "human"] }]);
 });
 
@@ -468,9 +453,15 @@ function days(count: number): string {
   return ago(count * 24 * 60);
 }
 
-/** The side on its own, with the task's activity. */
-function renderAside(detail: TaskDetail, onShowDocument: (document: TaskDocument) => void = () => {}) {
-  return renderInApp(<TaskAside detail={detail} readiness={READY} activity={activityItems(detail)} onShowDocument={onShowDocument} />);
+/** The side on its own, with the task's activity as the factory's timeline says it, or `feed`. */
+async function renderAside(detail: TaskDetail, onShowDocument: (document: TaskDocument) => void = () => {}, feed?: ActivityEntry[]) {
+  const activity = feed ?? taskFeed(detail.task, await theFake().timeline("todo-cli", detail.task.slug));
+  return renderInApp(<TaskAside detail={detail} readiness={READY} feed={activity} onShowDocument={onShowDocument} />);
+}
+
+/** What the side says under the title: the phase, and where the task stands. */
+function statusLine(): string {
+  return aside().querySelector(".aside-status")?.textContent ?? "";
 }
 
 function actions(): HTMLElement {
@@ -492,9 +483,14 @@ function route(): HTMLElement {
   return screen.getByRole("region", { name: "Route" });
 }
 
-/** What the Route document says, line by line. */
+/** What the Route document says: the route (and who set it), its reasons, its complexity, and the move it offers. */
 function routeLines(): string[] {
-  return Array.from(route().children).map((line) => line.textContent ?? "");
+  const facts = within(route());
+  const [name, complexity] = Array.from(route().querySelectorAll(".route-facts .chip")).map((chip) => chip.textContent ?? "");
+  const setByYou = facts.queryByText("set by you") === null ? "" : " (set by you)";
+  const reasons = Array.from(route().querySelectorAll(".reasons li")).map((reason) => reason.textContent ?? "");
+  const moves = facts.queryAllByRole("button").map((button) => button.textContent ?? "");
+  return [`${name}${setByYou}`, ...reasons, ...(complexity === undefined ? [] : [`Complexity: ${complexity}`]), ...moves];
 }
 
 function aside(): HTMLElement {
@@ -505,7 +501,7 @@ function aside(): HTMLElement {
 function activityLines(): string[] {
   return within(activitySection())
     .getAllByRole("listitem")
-    .map((entry) => entry.lastElementChild?.textContent ?? "");
+    .map((entry) => entry.querySelector(".feed-text")?.textContent ?? "");
 }
 
 function activitySection(): HTMLElement {

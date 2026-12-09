@@ -17,7 +17,7 @@ it("should say why the task stopped, without running the checks", async () => {
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Building stopped: round cap reached in building; gate failed: lint");
   expect(screen.getByText("The last attempt failed: lint.")).toBeInTheDocument();
   expect(screen.getByText(/^Runs the build, the tests and the lint/)).toBeInTheDocument();
-  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Checks" })).not.toBeInTheDocument();
 });
 
 it("should run the checks when asked and show what failed", async () => {
@@ -31,13 +31,13 @@ it("should run the checks when asked and show what failed", async () => {
   expect(screen.getByRole("status")).toHaveTextContent("Running the checks in the worktree…");
   expect(screen.getByRole("button", { name: "Run checks again" })).toBeDisabled();
   act(() => theFake().release("gate"));
-  const table = await screen.findByRole("table");
-  expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
-    "questions answeredPass",
-    "work committedPass",
-    "buildPass",
-    "testPass",
-    "lintFail",
+  const checks = await screen.findByRole("list", { name: "Checks" });
+  expect(within(checks).getAllByRole("listitem").map((item) => [within(item).getByRole("img").getAttribute("aria-label"), item.textContent?.slice(1)])).toEqual([
+    ["Passed", "questions answered"],
+    ["Passed", "work committed"],
+    ["Passed", "build"],
+    ["Passed", "test"],
+    ["Failed", "lint"],
   ]);
   expect(screen.getByLabelText("Output of lint")).toHaveTextContent("error: unused import: `clap_complete::Shell`");
   expect(screen.getByRole("status")).toHaveTextContent("Run just now in the worktree");

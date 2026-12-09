@@ -9,6 +9,7 @@ import { phaseLabel } from "../board/phase-label";
 import type { QueueEntry } from "../board/queue-entry";
 import { reviewStatus, statusOf } from "../board/task-status";
 import { OpenPullRequest } from "./PullRequestActions";
+import { RouteLine } from "./RouteLine";
 
 /** The neutral card: where a task stands when it asks for no form, and the one move there may be. */
 export function StandingCard({ task, readiness, queued, need }: { task: Task; readiness: Readiness; queued: QueueEntry | undefined; need: Need }) {
@@ -52,6 +53,7 @@ export function StandingCard({ task, readiness, queued, need }: { task: Task; re
         "In review",
         <>
           <p>{reviewStatus(task.waiting_for)}</p>
+          <RouteLine task={task} />
           <div className="actions">
             <OpenPullRequest task={task} />
             <button type="button" className="button" onClick={run}>
@@ -63,9 +65,12 @@ export function StandingCard({ task, readiness, queued, need }: { task: Task; re
     case "merging":
       return card(
         "Merging",
-        <div className="actions">
-          <OpenPullRequest task={task} />
-        </div>,
+        <>
+          <RouteLine task={task} />
+          <div className="actions">
+            <OpenPullRequest task={task} />
+          </div>
+        </>,
       );
     case "queued":
       return card(
