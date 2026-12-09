@@ -101,3 +101,156 @@ pub fn pick_or_resolve(
         None => Picked::Cancelled,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::test_support::{
+        client, console, console_picking, ended, numbered, task_repository, titled,
+    };
+    use factory_core::domain::task::phase::Phase;
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    fn tasks(dir: &TestFactoryDir) {
+        task_repository(
+            dir,
+            &[
+                titled("add-due-dates", 29, Phase::Planning, "Phone CLI"),
+                titled("json-output", 30, Phase::Building, "Due dates"),
+                numbered(ended("old-merge", Phase::Closed, "closed", 14), 3),
+                numbered(ended("last-week", Phase::Closed, "closed", 1), 27),
+            ],
+        );
+    }
+
+    #[test]
+    fn it_should_resolve_a_task_by_number() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+
+        let resolved = (
+            slug_of(&client(&dir), "29"),
+            slug_of(&client(&dir), "#30"),
+            slug_of(&client(&dir), "27"),
+        );
+
+        assert_eq!(
+            resolved,
+            (
+                Ok("add-due-dates".to_string()),
+                Ok("json-output".to_string()),
+                Ok("last-week".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_resolve_an_archived_task_by_number() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+
+        assert_eq!(slug_of(&client(&dir), "3"), Ok("old-merge".to_string()));
+    }
+
+    #[test]
+    fn it_should_pass_a_slug_as_given() {
+        let dir = TestFactoryDir::new();
+
+        assert_eq!(
+            slug_of(&client(&dir), "no-such-task"),
+            Ok("no-such-task".to_string())
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_resolve_an_unknown_number() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+
+        assert_eq!(
+            slug_of(&client(&dir), "99"),
+            Err(CliError::new(
+                ErrorCode::NotFound,
+                "no task #99 in this project"
+            ))
+        );
+    }
+
+    #[test]
+    fn it_should_parse_numbers_and_slugs() {
+        assert_eq!(
+            ["29", "#29", "a29", "#", "2-9"].map(TaskRef::parse),
+            [
+                TaskRef::Number(29),
+                TaskRef::Number(29),
+                TaskRef::Slug("a29".to_string()),
+                TaskRef::Slug("#".to_string()),
+                TaskRef::Slug("2-9".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_pick_an_open_task_with_fzf() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), &[2], &[]);
+
+        let picked = pick_or_resolve(&client(&dir), &console, None);
+
+        assert_eq!(picked, Ok(Picked::Chosen("json-output".to_string())));
+    }
+
+    #[test]
+    fn it_should_offer_only_open_tasks() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), &[1], &[]);
+
+        pick_or_resolve(&client(&dir), &console, None).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "add-due-dates\t#29  planning  queued  Phone CLI\n\
+             json-output\t#30  building  queued  Due dates\n"
+        );
+    }
+
+    #[test]
+    fn it_should_cancel_if_the_pick_is_escaped() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), &[0], &[]);
+
+        assert_eq!(
+            pick_or_resolve(&client(&dir), &console, None),
+            Ok(Picked::Cancelled)
+        );
+    }
+
+    #[test]
+    fn it_should_say_there_is_no_picker_off_a_terminal() {
+        let dir = TestFactoryDir::new();
+        tasks(&dir);
+
+        assert_eq!(
+            pick_or_resolve(&client(&dir), &console(), None),
+            Ok(Picked::NoPicker)
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_pick_if_no_task_is_open() {
+        let dir = TestFactoryDir::new();
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), &[1], &[]);
+
+        assert_eq!(
+            pick_or_resolve(&client(&dir), &console, None),
+            Err(CliError::new(ErrorCode::NotFound, "no open task to pick"))
+        );
+    }
+}

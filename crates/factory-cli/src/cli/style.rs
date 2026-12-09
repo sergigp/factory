@@ -80,24 +80,33 @@ impl Style {
 
     /// `text` wrapped at the width, continuation lines indented by `indent`.
     pub fn wrap(&self, indent: usize, text: &str) -> Vec<String> {
+        self.wrap_after("", indent, text)
+    }
+
+    /// `text` wrapped at the width after `prefix`, which is kept as it is;
+    /// continuation lines are indented by `indent`.
+    pub fn wrap_after(&self, prefix: &str, indent: usize, text: &str) -> Vec<String> {
         let mut lines: Vec<String> = Vec::new();
-        let mut line = String::new();
-        let mut columns = 0;
+        let mut line = prefix.to_string();
+        let mut columns = prefix.chars().count();
+        let mut empty = true;
         for word in text.split_whitespace() {
             let length = word.chars().count();
-            let fits = columns + 1 + length <= self.width;
-            if !line.is_empty() && !fits {
+            if !empty && columns + 1 + length > self.width {
                 lines.push(std::mem::take(&mut line));
                 line = " ".repeat(indent);
                 columns = indent;
-            } else if !line.is_empty() {
+                empty = true;
+            }
+            if !empty {
                 line.push(' ');
                 columns += 1;
             }
             line.push_str(word);
             columns += length;
+            empty = false;
         }
-        if !line.is_empty() {
+        if !empty || !prefix.trim().is_empty() {
             lines.push(line);
         }
         lines

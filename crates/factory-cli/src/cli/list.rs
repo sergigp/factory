@@ -113,9 +113,9 @@ mod tests {
 
     use super::*;
     use crate::cli::test_support::{
-        client, client_outside, ended, finding, finding_repository, idle, initialise_project, now,
-        question, question_repository, slug, some_task, task_in, task_repository,
-        without_playbooks,
+        client, client_outside, console, ended, finding, finding_repository, idle,
+        initialise_project, now, numbered, question, question_repository, slug, some_task, task_in,
+        task_repository, titled, without_playbooks,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
@@ -380,5 +380,115 @@ mod tests {
                 ..idle(task)
             }]))
         );
+    }
+
+    fn view(slug: &str, number: u32, phase: Phase, title: &str) -> TaskView {
+        TaskView::from(titled(slug, number, phase, title))
+    }
+
+    #[test]
+    fn it_should_list_open_tasks_as_short_rows() {
+        let blocked = TaskView {
+            blocked: Some("1 question(s)".to_string()),
+            waits_on: "human".to_string(),
+            phase_clock: None,
+            updated_at: "2025-12-31T23:42:00+00:00".to_string(),
+            ..view("add-due-dates", 29, Phase::Planning, "Phone CLI")
+        };
+        let running = TaskView {
+            agent_running: true,
+            agent_started_at: Some("2025-12-31T23:56:00+00:00".to_string()),
+            ..view("json-output", 30, Phase::Building, "Due dates")
+        };
+        let list = TaskListView {
+            tasks: vec![blocked, running],
+            waiting_only: false,
+        };
+
+        assert_eq!(
+            rows(&list, &console()),
+            "#29  planning  needs you · 18m  Phone CLI\n\
+             #30  building  agent · 4m       Due dates\n"
+        );
+    }
+
+    #[test]
+    fn it_should_leave_ended_tasks_out_unless_asked() {
+        let dir = TestFactoryDir::new();
+        task_repository(
+            &dir,
+            &[
+                titled("open-one", 29, Phase::Planning, "Open"),
+                numbered(ended("old-work", Phase::Closed, "closed", 1), 27),
+            ],
+        );
+
+        let slugs = |ended| -> Vec<String> {
+            run(&client(&dir), false, ended)
+                .unwrap()
+                .tasks
+                .into_iter()
+                .map(|task| task.slug)
+                .collect()
+        };
+
+        assert_eq!(
+            (slugs(false), slugs(true)),
+            (
+                vec!["open-one".to_string()],
+                vec!["old-work".to_string(), "open-one".to_string()]
+            )
+        );
+    }
+
+    #[test]
+    fn it_should_label_who_each_task_waits_on() {
+        let ended_task = TaskView {
+            waits_on: "nobody".to_string(),
+            ..view("old-work", 27, Phase::Closed, "Old work")
+        };
+        let on_pr = TaskView {
+            waits_on: "pull-request".to_string(),
+            ..view("on-pr", 28, Phase::Review, "In review")
+        };
+        let untitled = TaskView {
+            title: None,
+            number: None,
+            ..view("raw-task", 1, Phase::Backlog, "x")
+        };
+        let list = TaskListView {
+            tasks: vec![
+                view("queued-one", 5, Phase::Building, "Queued"),
+                on_pr,
+                ended_task,
+                untitled,
+            ],
+            waiting_only: false,
+        };
+
+        assert_eq!(
+            rows(&list, &console()),
+            "#5        building  queued           Queued\n\
+             #28       review    on PR            In review\n\
+             #27       closed    -                Old work\n\
+             raw-task  backlog   needs you · <1m  raw-task\n"
+        );
+    }
+
+    #[test]
+    fn it_should_cut_a_long_title_to_the_width() {
+        let long = "a very long title that does not fit in sixty columns of a phone";
+        let list = TaskListView {
+            tasks: vec![view("add-due-dates", 29, Phase::Building, long)],
+            waiting_only: false,
+        };
+
+        let text = rows(&list, &console());
+
+        assert_eq!(
+            text,
+            "#29  building  queued  a very long title that does not fit…\n"
+        );
+        assert!(text.trim_end().chars().count() <= 60);
     }
 }

@@ -158,7 +158,7 @@ fn open_lines(report: &StatusReport, console: &Console) -> Vec<String> {
         lines.extend(
             console
                 .style
-                .wrap(4 + id_width, &format!("  {id:<id_width$}  {text}")),
+                .wrap_after(&format!("  {id:<id_width$}  "), 4 + id_width, text),
         );
     }
     lines
@@ -185,9 +185,10 @@ fn activity_lines(report: &StatusReport, console: &Console) -> Vec<String> {
         .unwrap_or(0);
     let mut lines = vec!["activity:".to_string()];
     for (when, text, failed) in rows {
-        let wrapped = console
-            .style
-            .wrap(4 + time_width, &format!("  {when:<time_width$}  {text}"));
+        let wrapped =
+            console
+                .style
+                .wrap_after(&format!("  {when:<time_width$}  "), 4 + time_width, &text);
         lines.extend(wrapped.into_iter().map(|line| match failed {
             true => console.style.paint(Tone::Failure, &line),
             false => line,
@@ -282,8 +283,8 @@ fn is_agent_step(step: &str) -> bool {
 fn full_lines(task: &TaskView, console: &Console) -> Vec<String> {
     let mut lines = vec!["description:".to_string()];
     for line in task.description.lines() {
-        let wrapped = console.style.wrap(2, &format!("  {line}"));
-        if wrapped.is_empty() {
+        let wrapped = console.style.wrap_after("  ", 2, line);
+        if line.trim().is_empty() {
             lines.push(String::new());
         }
         lines.extend(wrapped);
@@ -377,16 +378,19 @@ fn cost_lines(timeline: &TimelineView) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, client, config_repository, finding, finding_repository, playbook,
-        playbook_repository, reported_in, slug, some_config, task_in, task_repository,
+        SLUG, after, client, config_repository, console, finding, finding_repository, playbook,
+        playbook_repository, question, question_repository, reported_in, slug, some_config,
+        task_in, task_repository,
     };
     use factory_core::domain::config::factory_config::FactoryConfig;
     use factory_core::domain::config::phase_config::PhaseConfig;
     use factory_core::domain::finding::finding_status::FindingStatus;
+    use factory_core::domain::question::question_status::QuestionStatus;
     use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::outcome::Outcome;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::task::Task;
+    use factory_core::views::timeline_view::SessionUsageView;
 
     use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
@@ -994,5 +998,301 @@ mod tests {
                 Some("the agent ended without reporting an outcome"),
             )
         }
+    }
+
+    fn blocked_task() -> TaskView {
+        TaskView {
+            number: Some(29),
+            title: Some("Phone CLI".to_string()),
+            blocked: Some("1 question(s)".to_string()),
+            waits_on: "human".to_string(),
+            phase: "planning".to_string(),
+            phase_clock: None,
+            updated_at: "2025-12-31T23:42:00+00:00".to_string(),
+            description: "Make the CLI usable from a phone\nsecond line\nthird line".to_string(),
+            next_steps: vec!["factory answer add-due-dates Q1=<answer>".to_string()],
+            ..TaskView::from(task_in(Phase::Planning))
+        }
+    }
+
+    fn entry(at: &str, phase: &str, event: &str) -> TimelineEntryView {
+        TimelineEntryView::History {
+            at: at.to_string(),
+            phase: phase.to_string(),
+            event: event.to_string(),
+            from: phase.to_string(),
+            to: phase.to_string(),
+            note: None,
+            details: None,
+        }
+    }
+
+    fn report_of(task: TaskView, entries: Vec<TimelineEntryView>) -> StatusReport {
+        StatusReport {
+            task,
+            questions: vec![],
+            findings: vec![],
+            timeline: TimelineView {
+                slug: "add-due-dates".to_string(),
+                entries,
+            },
+        }
+    }
+
+    const SHORT: StatusDetail = StatusDetail {
+        full: false,
+        cost: false,
+    };
+
+    #[test]
+    fn it_should_show_a_blocked_task_in_short() {
+        let report = StatusReport {
+            questions: vec![QuestionView {
+                id: "Q1".to_string(),
+                phase: "planning".to_string(),
+                question: "Add terminal_size?".to_string(),
+                context: None,
+                options: vec![],
+                recommendation: "a".to_string(),
+                status: "open".to_string(),
+                answer: None,
+            }],
+            ..report_of(
+                TaskView {
+                    pull_request_url: Some("https://example.test/pr/1".to_string()),
+                    ..blocked_task()
+                },
+                vec![
+                    TimelineEntryView::Gate {
+                        at: "2025-12-31T21:00:00+00:00".to_string(),
+                        phase: "building".to_string(),
+                        passed: false,
+                        checks: vec![],
+                    },
+                    TimelineEntryView::Session {
+                        at: "2025-12-31T23:40:00+00:00".to_string(),
+                        phase: "planning".to_string(),
+                        log: "x.jsonl".to_string(),
+                        ended: Some("done".to_string()),
+                        seconds: Some(60),
+                        outcome: Some("needs-human".to_string()),
+                        usage: None,
+                    },
+                ],
+            )
+        };
+
+        assert_eq!(
+            text(&report, SHORT, &console()),
+            "#29 Phone CLI\n\
+             planning · needs you · 18m\n\
+             blocked: 1 question(s)\n\
+             PR: https://example.test/pr/1\n\
+             \n\
+             Make the CLI usable from a phone\n\
+             second line\n\
+             third line\n\
+             open:\n\
+             \x20 Q1  Add terminal_size?\n\
+             activity:\n\
+             \x20 yesterday  building: gate failed\n\
+             \x20 20m ago    planning: session ended, reported needs-human\n\
+             next:\n\
+             \x20 factory answer 29 Q1=<answer>\n"
+        );
+    }
+
+    #[test]
+    fn it_should_show_only_the_first_lines_of_the_description() {
+        let task = TaskView {
+            description: (1..=10).map(|n| format!("line {n}\n")).collect(),
+            blocked: None,
+            next_steps: vec![],
+            ..blocked_task()
+        };
+
+        let shown = text(&report_of(task, vec![]), SHORT, &console());
+
+        assert!(shown.ends_with("\nline 1\nline 2\nline 3\n…\n"), "{shown}");
+    }
+
+    #[test]
+    fn it_should_show_the_last_five_activity_entries() {
+        let entries: Vec<_> = (1..=7)
+            .map(|n| {
+                entry(
+                    &format!("2025-12-31T2{}:00:00+00:00", n % 4),
+                    "planning",
+                    &format!("event {n}"),
+                )
+            })
+            .collect();
+        let task = TaskView {
+            next_steps: vec![],
+            ..blocked_task()
+        };
+
+        let shown = text(&report_of(task, entries), SHORT, &console());
+
+        let activity: Vec<&str> = shown
+            .lines()
+            .skip_while(|line| *line != "activity:")
+            .skip(1)
+            .collect();
+        assert_eq!(activity.len(), 5);
+        assert!(activity[0].ends_with("planning: event 3"), "{activity:?}");
+        assert!(activity[4].ends_with("planning: event 7"), "{activity:?}");
+    }
+
+    #[test]
+    fn it_should_list_only_human_next_steps_by_number() {
+        let task = TaskView {
+            blocked: None,
+            waits_on: "human".to_string(),
+            phase: "ready-to-build".to_string(),
+            next_steps: vec![
+                "factory build add-due-dates".to_string(),
+                "factory feedback add-due-dates \"<text>\"".to_string(),
+                "factory report add-due-dates done".to_string(),
+                "factory question add add-due-dates --question x".to_string(),
+            ],
+            ..blocked_task()
+        };
+
+        assert_eq!(
+            next_commands(&task),
+            vec![
+                "factory build 29".to_string(),
+                "factory feedback 29 \"<text>\"".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_offer_attach_while_an_agent_runs() {
+        let task = TaskView {
+            blocked: None,
+            agent_running: true,
+            waits_on: "agent".to_string(),
+            next_steps: vec!["factory report add-due-dates done".to_string()],
+            ..blocked_task()
+        };
+
+        assert_eq!(next_commands(&task), vec!["factory attach 29".to_string()]);
+    }
+
+    #[test]
+    fn it_should_wrap_a_long_blocked_reason() {
+        let reason =
+            "round cap reached in building; gate failed: tests, lint and the e2e suite all fail";
+        let task = TaskView {
+            blocked: Some(reason.to_string()),
+            next_steps: vec![],
+            ..blocked_task()
+        };
+
+        let shown = text(&report_of(task, vec![]), SHORT, &console());
+
+        assert_eq!(
+            shown.lines().skip(2).take(2).collect::<Vec<_>>(),
+            vec![
+                "blocked: round cap reached in building; gate failed: tests,",
+                "         lint and the e2e suite all fail"
+            ]
+        );
+    }
+
+    #[test]
+    fn it_should_show_paths_and_every_next_step_with_full() {
+        let task = TaskView {
+            worktree: Some("/wt/add-due-dates".to_string()),
+            branch: Some("add-due-dates".to_string()),
+            next_steps: vec!["factory report add-due-dates done".to_string()],
+            ..blocked_task()
+        };
+        let full = StatusDetail {
+            full: true,
+            cost: false,
+        };
+
+        let shown = text(&report_of(task, vec![]), full, &console());
+
+        assert!(
+            shown.contains(
+                "description:\n  Make the CLI usable from a phone\n  second line\n  third line\n"
+            ),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("worktree:     /wt/add-due-dates\nbranch:       add-due-dates\n"),
+            "{shown}"
+        );
+        assert!(
+            shown.ends_with("all next steps:\n  factory report add-due-dates done\n"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn it_should_show_cost_per_phase() {
+        let session = |phase: &str, seconds: u64, micros: u64| TimelineEntryView::Session {
+            at: "2025-12-31T23:00:00+00:00".to_string(),
+            phase: phase.to_string(),
+            log: "x.jsonl".to_string(),
+            ended: Some("done".to_string()),
+            seconds: Some(seconds),
+            outcome: None,
+            usage: Some(SessionUsageView {
+                cost_usd: micros,
+                output_tokens: 1,
+                cache_write_tokens: 1,
+            }),
+        };
+        let entries = vec![
+            session("planning", 480, 1_000_000),
+            session("planning", 360, 1_260_000),
+            session("building", 3600, 5_000_000),
+        ];
+        let cost = StatusDetail {
+            full: false,
+            cost: true,
+        };
+
+        let shown = text(&report_of(blocked_task(), entries), cost, &console());
+
+        assert!(
+            shown.ends_with(
+                "cost:\n\
+                 \x20 planning  2 sessions  14m  $2.26\n\
+                 \x20 building  1 session   1h   $5.00\n\
+                 \x20 total     $7.26\n"
+            ),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn it_should_report_the_questions_that_wait() {
+        let dir = TestFactoryDir::new();
+        config_repository(&dir, &some_config());
+        task_repository(
+            &dir,
+            &[Task {
+                blocked: Some("1 question(s)".to_string()),
+                ..task_in(Phase::Planning)
+            }],
+        );
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+
+        let report = report(&client(&dir), SLUG.to_string()).unwrap();
+
+        assert_eq!(
+            report
+                .questions
+                .iter()
+                .map(|question| question.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Q1"]
+        );
     }
 }

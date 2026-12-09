@@ -248,3 +248,20 @@ pub fn console_picking(dir: &Path, picks: &[usize], typed: &[&str]) -> Console {
         ..console()
     }
 }
+
+/// The task with the number it has in its project.
+pub fn numbered(task: Task, number: u32) -> Task {
+    Task {
+        number: Some(factory_core::domain::task::task_number::TaskNumber::new(number).unwrap()),
+        ..task
+    }
+}
+
+/// The task named `slug`, in `phase`, with its number and title.
+pub fn titled(slug: &str, number: u32, phase: Phase, title: &str) -> Task {
+    Task {
+        slug: factory_core::domain::task::task_slug::TaskSlug::new(slug).unwrap(),
+        title: Some(factory_core::domain::task::task_title::TaskTitle::new(title).unwrap()),
+        ..numbered(task_in(phase), number)
+    }
+}
