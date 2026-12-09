@@ -1,6 +1,7 @@
 use super::client::Client;
 use super::console::Console;
 use super::error::CliError;
+use super::outcome_line::name_of;
 use super::style::Style;
 use super::waiting_label::waiting_label;
 use factory_core::api::query::Query;
@@ -38,35 +39,30 @@ pub fn rows(list: &TaskListView, console: &Console) -> String {
 
 /// One row per task: `#29  planning  needs you · 18m  Phone CLI`.
 pub fn row_lines(tasks: &[TaskView], style: &Style, clock: &dyn Clock) -> Vec<String> {
-    let name = |task: &TaskView| task.number.map_or(task.slug.clone(), |n| format!("#{n}"));
     let labels: Vec<_> = tasks
         .iter()
         .map(|task| waiting_label(task, clock))
         .collect();
-    let width_of = |texts: Vec<usize>| texts.into_iter().max().unwrap_or(0);
-    let names = width_of(
-        tasks
-            .iter()
-            .map(|task| name(task).chars().count())
-            .collect(),
-    );
-    let phases = width_of(
-        tasks
-            .iter()
-            .map(|task| task.phase.chars().count())
-            .collect(),
-    );
-    let waits = width_of(
-        labels
-            .iter()
-            .map(|(label, _)| label.chars().count())
-            .collect(),
-    );
+    let names = tasks
+        .iter()
+        .map(|task| name_of(task).chars().count())
+        .max()
+        .unwrap_or(0);
+    let phases = tasks
+        .iter()
+        .map(|task| task.phase.chars().count())
+        .max()
+        .unwrap_or(0);
+    let waits = labels
+        .iter()
+        .map(|(label, _)| label.chars().count())
+        .max()
+        .unwrap_or(0);
+    let used = names + phases + waits + 6;
     tasks
         .iter()
         .zip(labels)
         .map(|(task, (label, tone))| {
-            let used = names + phases + waits + 6;
             let title = task.title.as_deref().unwrap_or(&task.slug);
             let padding = " ".repeat(waits - label.chars().count());
             let label = match tone {
@@ -75,7 +71,7 @@ pub fn row_lines(tasks: &[TaskView], style: &Style, clock: &dyn Clock) -> Vec<St
             };
             format!(
                 "{:<names$}  {:<phases$}  {label}{padding}  {}",
-                name(task),
+                name_of(task),
                 task.phase,
                 style.cut(used, title),
             )

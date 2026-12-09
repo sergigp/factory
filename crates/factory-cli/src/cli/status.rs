@@ -4,7 +4,7 @@ use super::error::CliError;
 use super::outcome_line::heading;
 use super::relative_time::{ago, parse, span};
 use super::style::Tone;
-use super::waiting_label::waiting_label;
+use super::waiting_label::painted_label;
 use factory_core::api::query::Query;
 use factory_core::views::finding_view::{FindingListView, FindingView};
 use factory_core::views::micro_dollars::dollars_text;
@@ -82,9 +82,7 @@ pub fn text(report: &StatusReport, detail: StatusDetail, console: &Console) -> S
     let task = &report.task;
     let mut lines: Vec<String> = Vec::new();
     lines.extend(style.wrap(2, &heading(task)));
-    let (label, tone) = waiting_label(task, console.clock.as_ref());
-    let label = tone.map_or_else(|| label.clone(), |tone| style.paint(tone, &label));
-    lines.push(format!("{} · {label}", task.phase));
+    lines.push(format!("{} · {}", task.phase, painted_label(task, console)));
     if let Some(reason) = &task.blocked {
         lines.extend(
             style

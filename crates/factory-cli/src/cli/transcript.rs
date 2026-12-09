@@ -93,11 +93,10 @@ impl Transcript {
     }
 }
 
-fn blocks(message: &Value) -> Vec<Value> {
+fn blocks(message: &Value) -> &[Value] {
     message["message"]["content"]
         .as_array()
-        .cloned()
-        .unwrap_or_default()
+        .map_or(&[][..], Vec::as_slice)
 }
 
 /// What a tool call works on, in one line.

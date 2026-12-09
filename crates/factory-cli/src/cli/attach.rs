@@ -9,7 +9,7 @@ use super::outcome_line::{heading, name_of};
 use super::style::Tone;
 use super::transcript::{Transcript, TranscriptLine};
 use super::transport::LogLine;
-use super::waiting_label::waiting_label;
+use super::waiting_label::painted_label;
 use factory_core::api::query::Query;
 use factory_core::domain::shared::error_code::ErrorCode;
 use factory_core::views::task_view::TaskView;
@@ -89,7 +89,7 @@ pub fn run(
             Heard::Log(Ok(LogLine::End)) => {
                 if !json {
                     let now: TaskView = client.query(Query::Status { task })?;
-                    let label = label_of(&now, console);
+                    let label = painted_label(&now, console);
                     let ending = if agent_runs {
                         format!(
                             "session over · {} now {} · {label}",
@@ -113,7 +113,7 @@ pub fn run(
                     shown = state_of(&now);
                     say(
                         out,
-                        &format!("→ {} · {}", now.phase, label_of(&now, console)),
+                        &format!("→ {} · {}", now.phase, painted_label(&now, console)),
                     )?;
                 }
             }
@@ -132,13 +132,8 @@ fn header(task: &TaskView, console: &Console) -> String {
         "{}\n{} · {}",
         console.style.cut(0, &heading(task)),
         task.phase,
-        label_of(task, console)
+        painted_label(task, console)
     )
-}
-
-fn label_of(task: &TaskView, console: &Console) -> String {
-    let (label, tone) = waiting_label(task, console.clock.as_ref());
-    tone.map_or_else(|| label.clone(), |tone| console.style.paint(tone, &label))
 }
 
 /// What a move of the task changes: its phase and who it waits on.

@@ -1,3 +1,4 @@
+use super::console::Console;
 use super::relative_time::{parse, span};
 use super::style::Tone;
 use factory_core::infrastructure::shared::clock::Clock;
@@ -29,6 +30,14 @@ pub fn waiting_label(task: &TaskView, clock: &dyn Clock) -> (String, Option<Tone
         "agent" => ("queued".to_string(), None),
         "pull-request" => ("on PR".to_string(), None),
         _ => ("-".to_string(), None),
+    }
+}
+
+/// The waiting label, painted with its tone if it has one.
+pub fn painted_label(task: &TaskView, console: &Console) -> String {
+    match waiting_label(task, console.clock.as_ref()) {
+        (label, Some(tone)) => console.style.paint(tone, &label),
+        (label, None) => label,
     }
 }
 

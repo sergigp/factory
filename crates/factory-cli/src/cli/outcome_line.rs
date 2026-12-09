@@ -1,6 +1,6 @@
 use super::console::Console;
 use super::style::Tone;
-use super::waiting_label::waiting_label;
+use super::waiting_label::painted_label;
 use factory_core::views::task_view::TaskView;
 
 /// `#29`, or the slug of a task that has no number.
@@ -21,12 +21,12 @@ pub fn heading(task: &TaskView) -> String {
 
 /// `#29 plan approved · building · queued` (+ `\n  blocked: …`).
 pub fn outcome_line(event: &str, task: &TaskView, console: &Console) -> String {
-    let (label, tone) = waiting_label(task, console.clock.as_ref());
-    let label = match tone {
-        Some(tone) => console.style.paint(tone, &label),
-        None => label,
-    };
-    let mut text = format!("{} {event} · {} · {label}\n", name_of(task), task.phase);
+    let mut text = format!(
+        "{} {event} · {} · {}\n",
+        name_of(task),
+        task.phase,
+        painted_label(task, console)
+    );
     if let Some(reason) = &task.blocked {
         for line in console.style.wrap_after("  blocked: ", 11, reason) {
             text.push_str(&format!("{}\n", console.style.paint(Tone::Failure, &line)));

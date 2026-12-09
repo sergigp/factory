@@ -149,13 +149,6 @@ pub fn ask(
     Ok(Some(said))
 }
 
-fn own_answer() -> Choice {
-    Choice {
-        key: OWN.to_string(),
-        label: "own answer…".to_string(),
-    }
-}
-
 /// `#29 answered Q1, Q2 · planning resumes` / `· still blocked: <reason>`.
 pub fn text(task: &TaskView, said: &[String], console: &Console) -> String {
     let ids: Vec<&str> = said
@@ -174,6 +167,13 @@ pub fn text(task: &TaskView, said: &[String], console: &Console) -> String {
     };
     let line = format!("{} {answered} · {outcome}", name_of(task));
     console.style.wrap(2, &line).join("\n") + "\n"
+}
+
+fn own_answer() -> Choice {
+    Choice {
+        key: OWN.to_string(),
+        label: "own answer…".to_string(),
+    }
 }
 
 impl Said {

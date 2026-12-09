@@ -159,7 +159,7 @@ pub fn run(client: &Client, task: String, doc: Doc) -> Result<ShowView, CliError
         ));
     }
     let markdown = match doc {
-        Doc::Request => material.task.description.clone(),
+        Doc::Request => material.task.description,
         Doc::Proposal => plan_text(&material, "proposal.md"),
         Doc::Design => plan_text(&material, "design.md"),
         Doc::Tasks => plan_text(&material, "tasks.md"),
