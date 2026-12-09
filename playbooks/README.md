@@ -81,5 +81,5 @@ in the `openspec-plan` playbook, so a project's `openspec/config.yaml` does not 
 to repeat it. Keep there only what is specific to the project: its scripts, its
 storage, the manual checks it needs.
 
-`factory status <task>` then shows the playbook of the task's phase, or why the phase
+`factory status <task> --full` then shows the playbook of the task's phase, or why the phase
 has none it can use.
