@@ -71,7 +71,7 @@ it("should show a new entry when the factory changes", async () => {
 });
 
 it("should show the number and what happened without the title", async () => {
-  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" }));
+  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: today(11, 41), phase: "building", message: "exit 1" }));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
@@ -79,6 +79,16 @@ it("should show the number and what happened without the title", async () => {
   expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Couldn't run Building$/);
   expect(texts()[0]).not.toContain("exit 1");
   expect(texts()[0]).not.toContain("Attachments");
+});
+
+it("should date an entry from another day, and give only the time of today's", async () => {
+  const entry = (task: string, at: string) => aFailedRun({ slug: task, title: task, at, phase: "planning", message: "x" });
+  theTasks(entry("today", today(11, 0)), entry("earlier", new Date(2026, 11, 3, 14, 50).toISOString()));
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(feed().map((item) => item.querySelector(".feed-time")?.textContent)).toEqual(["11:00", "3 Dec 14:50"]);
 });
 
 it("should show the task's title as the row's tooltip", async () => {

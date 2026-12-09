@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../app/app-context";
-import { timeOfDay } from "../app/time";
+import { clock, fullTime, useNow } from "../app/time";
 import { useActivity } from "../app/use-activity";
 import { ACTIVITY_FILTERS, activityRow, matchesFilter, type ActivityFilter } from "./activity-rows";
 import { PhaseBadge } from "../ui/PhaseBadge";
@@ -10,6 +10,7 @@ import { TextLink } from "../ui/TextLink";
 /** The project's activity, newest first, with its filters and "Earlier activity ▸". */
 export function ActivityColumn({ project }: { project: string }) {
   const app = useApp();
+  const now = useNow();
   const feed = useActivity(project);
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const entries = feed.loaded.status === "loaded" ? feed.loaded.value.filter((entry) => matchesFilter(entry, filter)) : [];
@@ -38,7 +39,7 @@ export function ActivityColumn({ project }: { project: string }) {
             return (
               <li key={JSON.stringify(entry)}>
                 <button type="button" className="feed-row" title={row.title} onClick={() => app.go({ name: "task", slug: entry.task })}>
-                  <span className="feed-time">{timeOfDay(row.at)}</span>{" "}
+                  <span className="feed-time" title={fullTime(row.at)}>{clock(row.at, now)}</span>{" "}
                   <span className="feed-number">{row.number !== undefined && `#${row.number}`}</span>
                   {row.number !== undefined && " "}
                   <span className="feed-text">

@@ -16,7 +16,7 @@ import type { TaskDocument } from "./task-documents";
 import { dollars, phaseUsage } from "./usage";
 
 /** How many of the latest activity entries the side lists. */
-const LATEST = 4;
+const LATEST = 10;
 
 /** Beside a task: its facts, and at the bottom what can be done with the task itself. */
 export function TaskAside({

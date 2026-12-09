@@ -170,14 +170,14 @@ it("should show the cost and open its detail", async () => {
   expect([within(aside()).getByText("$33.60") !== null, shown]).toEqual([true, ["usage"]]);
 });
 
-it("should list the latest four activity entries and open all", async () => {
+it("should list the latest activity entries and open all", async () => {
   onABoardWith(aPlannedTask());
   const shown: TaskDocument[] = [];
   renderAside(await theFake().task("todo-cli", "add-due-dates"), (document) => shown.push(document));
 
   await userEvent.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
 
-  expect([activityLines(), shown]).toEqual([["Planning → Ready to build", "You answered: Q1.", "Stopped for you: the planner has questions.", "You started planning."], ["activity"]]);
+  expect([activityLines(), shown]).toEqual([["Planning → Ready to build", "You answered: Q1.", "Stopped for you: the planner has questions.", "You started planning.", "Task added to the backlog."], ["activity"]]);
 });
 
 it("should date an activity entry from another day", async () => {
