@@ -5,7 +5,7 @@ use std::thread;
 use super::client::Client;
 use super::console::Console;
 use super::error::{CliError, CliErrorCode};
-use super::outcome_line::name_of;
+use super::outcome_line::{heading, name_of};
 use super::style::Tone;
 use super::transcript::{Transcript, TranscriptLine};
 use super::transport::LogLine;
@@ -128,10 +128,9 @@ pub fn run(
 }
 
 fn header(task: &TaskView, console: &Console) -> String {
-    let title = task.title.as_deref().unwrap_or(&task.slug);
     format!(
         "{}\n{} · {}",
-        console.style.cut(0, &format!("{} {title}", name_of(task))),
+        console.style.cut(0, &heading(task)),
         task.phase,
         label_of(task, console)
     )
@@ -163,4 +162,257 @@ fn say(out: &mut dyn Write, text: &str) -> Result<(), CliError> {
     writeln!(out, "{text}").map_err(|error| CliError::from(anyhow::Error::from(error)))?;
     out.flush()
         .map_err(|error| CliError::from(anyhow::Error::from(error)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::cli::http_transport::HttpTransport;
+    use crate::cli::report;
+    use crate::cli::server_address::{AddressSource, ServerAddress};
+    use crate::cli::test_support::{
+        SLUG, api_with_agents, client_of, console, numbered, ready_for_agents, serve, slug,
+        task_in, task_repository, waiting_on_an_agent,
+    };
+    use factory_core::api::command::RiskInput;
+    use factory_core::api::project_selector::ProjectSelector;
+    use factory_core::domain::agent::agent_exit::AgentExit;
+    use factory_core::domain::task::phase::Phase;
+    use factory_core::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunner;
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
+
+    const LONG: Duration = Duration::from_secs(10);
+    const TOOL_CALL: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#;
+
+    /// What attach prints, read by the test while attach still runs.
+    #[derive(Clone, Default)]
+    struct Printed(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Printed {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Printed {
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+        }
+
+        fn wait_for(&self, needle: &str) {
+            let until = Instant::now() + LONG;
+            while !self.text().contains(needle) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(self.text().contains(needle), "{needle} in {}", self.text());
+        }
+    }
+
+    fn here(dir: &TestFactoryDir) -> ProjectSelector {
+        ProjectSelector::directory(dir.paths().root())
+    }
+
+    /// An agent that writes `lines` to its log, then waits to be released.
+    fn writes_then_waits(
+        lines: &'static str,
+    ) -> (
+        std::sync::mpsc::Sender<()>,
+        Box<
+            dyn Fn(&factory_core::domain::agent::agent_session::AgentSession) -> AgentExit
+                + Send
+                + Sync,
+        >,
+    ) {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = Mutex::new(held);
+        (
+            release,
+            Box::new(move |session| {
+                std::fs::create_dir_all(session.log.path.parent().unwrap()).unwrap();
+                std::fs::write(&session.log.path, lines).unwrap();
+                let _ = held.lock().unwrap().recv_timeout(LONG);
+                AgentExit::Completed
+            }),
+        )
+    }
+
+    fn log_file(dir: &TestFactoryDir, content: &str) {
+        let logs = dir.paths().agent_logs_dir(&slug());
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("20260102T000000Z-building.jsonl"), content).unwrap();
+    }
+
+    #[test]
+    fn it_should_follow_the_agent_until_its_session_ends() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(waiting_on_an_agent(), 29)]);
+        let (release, script) = writes_then_waits(concat!(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#,
+            "\n",
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"error[E0425]: cannot find value"}]}}"#,
+            "\n",
+            r#"{"type":"result","duration_ms":75000,"num_turns":52,"total_cost_usd":1.84}"#,
+            "\n"
+        ));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![script]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let client = client_of(&server, here(&dir));
+        crate::cli::run::run(&client, SLUG.to_string()).unwrap();
+        let printed = Printed::default();
+        let mut out = printed.clone();
+        let watcher = printed.clone();
+        let releasing = std::thread::spawn(move || {
+            watcher.wait_for("session ended");
+            release.send(()).unwrap();
+        });
+
+        let result = run(&client, &console(), SLUG.to_string(), false, &mut out);
+
+        releasing.join().unwrap();
+        assert_eq!(result, Ok(()));
+        // The move that ends the session may be told before or after its end.
+        let without_moves: String = printed
+            .text()
+            .lines()
+            .filter(|line| !line.starts_with('→'))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(
+            without_moves,
+            "#29 add-due-dates\n\
+             planning · agent · <1m\n\
+             Bash: cargo test\n\
+             \x20 failed: error[E0425]: cannot find value\n\
+             session ended · 1m 15s · 52 turns · $1.84\n\
+             session over · #29 now planning · queued\n"
+        );
+    }
+
+    #[test]
+    fn it_should_print_when_the_task_moves_while_attached() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(waiting_on_an_agent(), 29)]);
+        let (release, script) = writes_then_waits(concat!(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test"}}]}}"#,
+            "\n"
+        ));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![script]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let client = client_of(&server, here(&dir));
+        crate::cli::run::run(&client, SLUG.to_string()).unwrap();
+        let printed = Printed::default();
+        let mut out = printed.clone();
+        let watcher = printed.clone();
+        let (address, project) = (server.addresses()[0].to_string(), here(&dir));
+        let moving = std::thread::spawn(move || {
+            let address = ServerAddress::new(&address, AddressSource::Variable);
+            let reporter = Client::new(Box::new(HttpTransport::new(address)), project);
+            watcher.wait_for("Bash: cargo test");
+            report::run(
+                &reporter,
+                SLUG.to_string(),
+                "needs-human".to_string(),
+                Some("why".to_string()),
+                RiskInput::default(),
+            )
+            .unwrap();
+            watcher.wait_for("→ planning");
+            release.send(()).unwrap();
+        });
+
+        run(&client, &console(), SLUG.to_string(), false, &mut out).unwrap();
+
+        moving.join().unwrap();
+        assert!(
+            printed
+                .text()
+                .contains("Bash: cargo test\n→ planning · needs you · <1m\n"),
+            "{}",
+            printed.text()
+        );
+    }
+
+    #[test]
+    fn it_should_show_the_last_session_if_no_agent_runs() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(task_in(Phase::Building), 29)]);
+        log_file(&dir, &format!("{TOOL_CALL}\n"));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let mut out = Vec::new();
+
+        run(
+            &client_of(&server, here(&dir)),
+            &console(),
+            SLUG.to_string(),
+            false,
+            &mut out,
+        )
+        .unwrap();
+
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "Bash: cargo test\nno agent runs #29 now · building · queued\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_no_agent_has_worked_on_the_task() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(task_in(Phase::Building), 29)]);
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let mut out = Vec::new();
+
+        let result = run(
+            &client_of(&server, here(&dir)),
+            &console(),
+            SLUG.to_string(),
+            false,
+            &mut out,
+        );
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "no agent has worked on #29 yet\n"
+        );
+    }
+
+    #[test]
+    fn it_should_print_raw_lines_as_json() {
+        let dir = TestFactoryDir::new();
+        ready_for_agents(&dir);
+        task_repository(&dir, &[numbered(task_in(Phase::Building), 29)]);
+        log_file(&dir, &format!("{TOOL_CALL}\nnot json\n"));
+        let agents = Arc::new(InMemoryAgentRunner::with(vec![]));
+        let server = serve(api_with_agents(&dir, &agents), 0);
+        let mut out = Vec::new();
+
+        run(
+            &client_of(&server, here(&dir)),
+            &console(),
+            SLUG.to_string(),
+            true,
+            &mut out,
+        )
+        .unwrap();
+
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("{TOOL_CALL}\nnot json\n")
+        );
+    }
 }

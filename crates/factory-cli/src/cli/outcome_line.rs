@@ -9,6 +9,16 @@ pub fn name_of(task: &TaskView) -> String {
         .map_or_else(|| task.slug.clone(), |number| format!("#{number}"))
 }
 
+/// `#29 Phone CLI`: the name and the title, or else the slug.
+pub fn heading(task: &TaskView) -> String {
+    match (task.number, &task.title) {
+        (Some(_), Some(title)) => format!("{} {title}", name_of(task)),
+        (Some(_), None) => format!("{} {}", name_of(task), task.slug),
+        (None, Some(title)) => title.clone(),
+        (None, None) => task.slug.clone(),
+    }
+}
+
 /// `#29 plan approved · building · queued` (+ `\n  blocked: …`).
 pub fn outcome_line(event: &str, task: &TaskView, console: &Console) -> String {
     let (label, tone) = waiting_label(task, console.clock.as_ref());

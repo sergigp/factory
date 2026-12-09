@@ -1,7 +1,7 @@
 use super::client::Client;
 use super::console::Console;
 use super::error::CliError;
-use super::outcome_line::name_of;
+use super::outcome_line::heading;
 use super::relative_time::{ago, parse, span};
 use super::style::Tone;
 use super::waiting_label::waiting_label;
@@ -81,8 +81,7 @@ pub fn text(report: &StatusReport, detail: StatusDetail, console: &Console) -> S
     let style = &console.style;
     let task = &report.task;
     let mut lines: Vec<String> = Vec::new();
-    let title = task.title.as_deref().unwrap_or(&task.slug);
-    lines.extend(style.wrap(2, &format!("{} {title}", name_of(task))));
+    lines.extend(style.wrap(2, &heading(task)));
     let (label, tone) = waiting_label(task, console.clock.as_ref());
     let label = tone.map_or_else(|| label.clone(), |tone| style.paint(tone, &label));
     lines.push(format!("{} · {label}", task.phase));

@@ -106,20 +106,16 @@ pub fn run_archived(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::path::Path;
 
     use chrono::Duration;
 
     use super::*;
     use crate::cli::test_support::{
-        client, client_outside, console, ended, finding, finding_repository, idle,
-        initialise_project, now, numbered, question, question_repository, slug, some_task, task_in,
-        task_repository, titled, without_playbooks,
+        client, console, ended, finding, finding_repository, idle, now, numbered, question,
+        question_repository, slug, some_task, task_in, task_repository, titled,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question_status::QuestionStatus;
-    use factory_core::domain::shared::error_code::ErrorCode;
     use factory_core::domain::task::phase::Phase;
     use factory_core::domain::task::phase_usage::PhaseUsage;
     use factory_core::domain::task::task::Task;
@@ -127,12 +123,8 @@ mod tests {
     use factory_core::domain::task::task_summary::TaskSummary;
     use factory_core::domain::task::task_title::TaskTitle;
     use factory_core::domain::task::task_usage::TaskUsage;
-    use factory_core::views::project_board_view::ProjectBoardView;
 
-    use factory_core::infrastructure::repositories::file_task_repository::{
-        FileTaskRepository, TaskRepository,
-    };
-    use factory_core::infrastructure::shared::factory_paths::{FactoryPaths, TestFactoryDir};
+    use factory_core::infrastructure::shared::factory_paths::TestFactoryDir;
     use factory_core::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
     use factory_core::views::task_view::TaskView;
 
