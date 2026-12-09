@@ -802,7 +802,7 @@ it("should list the timeline in sessions and logs", async () => {
   expect(await within(shownDocument("Sessions and logs")).findByRole("list", { name: "Timeline" })).toBeInTheDocument();
 });
 
-it("should list the activity newest first, each row with its day and time, as the board does", async () => {
+it("should list the activity newest first, with the day only when not today, as the board does", async () => {
   const now = new Date(2026, 11, 4, 12, 0);
   startNewFake({ projects: [aFakeProject([aPlannedTask(now)])], clock: fakeClock(now) });
   await theFake().build("todo-cli", "add-due-dates");
@@ -812,12 +812,12 @@ it("should list the activity newest first, each row with its day and time, as th
   await select(user, "Activity");
 
   expect(feedRows(shownDocument("Activity"))).toEqual([
-    ["4 Dec 12:00", "Ready to build → Building by you"],
-    ["4 Dec 12:00", "Agent started Building"],
-    ["4 Dec 11:35", "Planning → Ready to build waits for you"],
-    ["4 Dec 11:11", "You answered"],
-    ["4 Dec 11:08", "Stopped in Planning, needs you"],
-    ["4 Dec 11:00", "Backlog → Planning by you"],
+    ["12:00", "Ready to build → Building by you"],
+    ["12:00", "Agent started Building"],
+    ["11:35", "Planning → Ready to build waits for you"],
+    ["11:11", "You answered"],
+    ["11:08", "Stopped in Planning, needs you"],
+    ["11:00", "Backlog → Planning by you"],
     ["2 Dec 12:00", "Added to the backlog"],
   ]);
 });

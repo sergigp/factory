@@ -21,13 +21,13 @@ it("should list the project's activity newest first", async () => {
 
   await screen.findByRole("list", { name: "Activity feed" });
   expect(texts()).toEqual([
-    "9 Dec 11:00 #7 Too many rounds in Building",
-    "9 Dec 10:50 #7 Couldn't run Building",
-    "9 Dec 10:00 #7 Ready to build → Building by you",
-    "9 Dec 09:40 #7 Planning → Ready to build waits for you",
-    "9 Dec 09:10 #7 Backlog → Planning by you",
-    "9 Dec 09:10 #7 Agent started Planning",
-    "9 Dec 09:00 #7 Added to the backlog",
+    "11:00 #7 Too many rounds in Building",
+    "10:50 #7 Couldn't run Building",
+    "10:00 #7 Ready to build → Building by you",
+    "09:40 #7 Planning → Ready to build waits for you",
+    "09:10 #7 Backlog → Planning by you",
+    "09:10 #7 Agent started Planning",
+    "09:00 #7 Added to the backlog",
   ]);
   expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Activity" })).toHaveTextContent("today");
@@ -44,7 +44,7 @@ it("should leave out an entry of a kind the app does not know, and show a phase 
   renderInApp(<ActivityColumn project="todo-cli" />, "todo-cli", createHttpFactory("http://lab:7777", server, { subscribe: () => () => {} }));
 
   await screen.findByRole("list", { name: "Activity feed" });
-  expect([texts(), within(feed()[0]!).getByText("Unknown").className]).toEqual([["9 Dec 10:00 #9 Couldn't run Unknown"], "badge badge-phase badge-unknown"]);
+  expect([texts(), within(feed()[0]!).getByText("Unknown").className]).toEqual([["10:00 #9 Couldn't run Unknown"], "badge badge-phase badge-unknown"]);
 });
 
 it("should list the activity newest first whatever order it is read in", async () => {
@@ -61,24 +61,34 @@ it("should list the activity newest first whatever order it is read in", async (
 it("should show a new entry when the factory changes", async () => {
   theTasks(aFakeTask({ slug: "archive-done-todos", number: 3 }, { history: [{ at: today(9, 0), event: "created", from: "backlog", to: "backlog", note: undefined }] }));
   renderInApp(<ActivityColumn project="todo-cli" />);
-  await waitFor(() => expect(texts()).toEqual(["9 Dec 09:00 #3 Added to the backlog"]));
+  await waitFor(() => expect(texts()).toEqual(["09:00 #3 Added to the backlog"]));
 
   await act(async () => {
     await theFake().plan("todo-cli", "archive-done-todos");
   });
 
-  await waitFor(() => expect(texts()).toEqual(["9 Dec 12:00 #3 Backlog → Planning by you", "9 Dec 12:00 #3 Agent started Planning", "9 Dec 09:00 #3 Added to the backlog"]));
+  await waitFor(() => expect(texts()).toEqual(["12:00 #3 Backlog → Planning by you", "12:00 #3 Agent started Planning", "09:00 #3 Added to the backlog"]));
 });
 
 it("should show the number and what happened without the title", async () => {
-  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: "2026-12-04T12:41:00Z", phase: "building", message: "exit 1" }));
+  theTasks(aFailedRun({ slug: "attachments", number: 14, title: "Attachments", at: today(11, 41), phase: "building", message: "exit 1" }));
   renderInApp(<ActivityColumn project="todo-cli" />);
 
   await screen.findByRole("list", { name: "Activity feed" });
 
-  expect(texts()[0]).toMatch(/^\d{1,2} \w{3} \d\d:\d\d #14 Couldn't run Building$/);
+  expect(texts()[0]).toMatch(/^\d\d:\d\d #14 Couldn't run Building$/);
   expect(texts()[0]).not.toContain("exit 1");
   expect(texts()[0]).not.toContain("Attachments");
+});
+
+it("should date an entry from another day, and give only the time of today's", async () => {
+  const entry = (task: string, at: string) => aFailedRun({ slug: task, title: task, at, phase: "planning", message: "x" });
+  theTasks(entry("today", today(11, 0)), entry("earlier", new Date(2026, 11, 3, 14, 50).toISOString()));
+  renderInApp(<ActivityColumn project="todo-cli" />);
+
+  await screen.findByRole("list", { name: "Activity feed" });
+
+  expect(feed().map((item) => item.querySelector(".feed-time")?.textContent)).toEqual(["11:00", "3 Dec 14:50"]);
 });
 
 it("should show the task's title as the row's tooltip", async () => {
@@ -116,7 +126,7 @@ it("should show only failures if filtered by failures", async () => {
   await userEvent.click(failures);
 
   expect([failures.getAttribute("aria-pressed"), screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")]).toEqual(["true", "false"]);
-  expect(texts()).toEqual(["9 Dec 10:50 #7 Couldn't run Building"]);
+  expect(texts()).toEqual(["10:50 #7 Couldn't run Building"]);
 });
 
 it("should show only what left a task waiting on you if filtered by needs you", async () => {
@@ -126,7 +136,7 @@ it("should show only what left a task waiting on you if filtered by needs you", 
 
   await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
 
-  expect(texts()).toEqual(["9 Dec 11:00 #7 Too many rounds in Building", "9 Dec 09:40 #7 Planning → Ready to build waits for you"]);
+  expect(texts()).toEqual(["11:00 #7 Too many rounds in Building", "09:40 #7 Planning → Ready to build waits for you"]);
 });
 
 it("should show only history entries if filtered by phase moves", async () => {
@@ -137,11 +147,11 @@ it("should show only history entries if filtered by phase moves", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Phase moves" }));
 
   expect(texts()).toEqual([
-    "9 Dec 11:00 #7 Too many rounds in Building",
-    "9 Dec 10:00 #7 Ready to build → Building by you",
-    "9 Dec 09:40 #7 Planning → Ready to build waits for you",
-    "9 Dec 09:10 #7 Backlog → Planning by you",
-    "9 Dec 09:00 #7 Added to the backlog",
+    "11:00 #7 Too many rounds in Building",
+    "10:00 #7 Ready to build → Building by you",
+    "09:40 #7 Planning → Ready to build waits for you",
+    "09:10 #7 Backlog → Planning by you",
+    "09:00 #7 Added to the backlog",
   ]);
 });
 

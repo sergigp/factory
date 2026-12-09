@@ -155,17 +155,17 @@ it("should show a phase move with both phase labels", async () => {
   expect(["Planning", "Ready to build"].map((label) => within(latest).queryByText(label, { selector: ".badge" }) !== null)).toEqual([true, true]);
 });
 
-it("should list the latest four activity entries and open all", async () => {
+it("should list the latest activity entries and open all", async () => {
   onABoardWith(aPlannedTask());
   const shown: TaskDocument[] = [];
   await renderAside(await theFake().task("todo-cli", "add-due-dates"), (document) => shown.push(document));
 
   await userEvent.click(within(aside()).getByRole("button", { name: "All activity ▸" }));
 
-  expect([activityLines(), shown]).toEqual([["Planning → Ready to build waits for you", "You answered", "Stopped in Planning, needs you", "Backlog → Planning by you"], ["activity"]]);
+  expect([activityLines(), shown]).toEqual([["Planning → Ready to build waits for you", "You answered", "Stopped in Planning, needs you", "Backlog → Planning by you", "Added to the backlog"], ["activity"]]);
 });
 
-it("should date every activity entry with its day and time", async () => {
+it("should give only the time of today's activity, and date the rest", async () => {
   startNewFake({ projects: [aFakeProject([aPlannedTask()])], clock: fakeClock(new Date(2026, 11, 4, 12, 0)) });
   const detail = await theFake().task("todo-cli", "add-due-dates");
   const at = (hour: number) => new Date(2026, 11, 3 + (hour > 12 ? 1 : 0), hour, 50).toISOString();
@@ -173,7 +173,7 @@ it("should date every activity entry with its day and time", async () => {
 
   await renderAside(detail, () => {}, [entry(at(14)), entry(at(9))]);
 
-  expect(within(activitySection()).getAllByRole("listitem").map((item) => item.querySelector("time")?.textContent)).toEqual(["4 Dec 14:50", "3 Dec 09:50"]);
+  expect(within(activitySection()).getAllByRole("listitem").map((item) => item.querySelector("time")?.textContent)).toEqual(["14:50", "3 Dec 09:50"]);
 });
 
 it("should offer open in vs code and cancel on a task at work", async () => {

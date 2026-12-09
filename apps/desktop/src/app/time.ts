@@ -167,8 +167,3 @@ function ordinal(day: number): string {
   const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
   return `${day}${suffix}`;
 }
-
-/** "9 Dec 10:14": the day and the time of day, en-GB. */
-export function dayAndTime(iso: string): string {
-  return `${shortDate(iso)} ${timeOfDay(iso)}`;
-}

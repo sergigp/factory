@@ -1,5 +1,5 @@
 import type { ActivityEntry } from "../api/factory";
-import { dayAndTime } from "../app/time";
+import { clock, fullTime, useNow } from "../app/time";
 import { PhaseBadge } from "../ui/PhaseBadge";
 import { PhaseMove } from "../ui/PhaseMove";
 import { activityRow } from "./activity-rows";
@@ -14,8 +14,9 @@ interface Props {
   titleOf?: (entry: ActivityEntry) => string | undefined;
 }
 
-/** Activity rows, one line each: day and time, the task's number and what happened. The board's feed and a task's share it. */
+/** Activity rows, one line each: the time, with the day when not today, the task's number and what happened. The board's feed and a task's share it. */
 export function ActivityFeed({ entries, numbered = false, onOpen, titleOf }: Props) {
+  const now = useNow();
   return (
     <ol className="feed" aria-label="Activity feed">
       {entries.map((entry) => {
@@ -24,8 +25,8 @@ export function ActivityFeed({ entries, numbered = false, onOpen, titleOf }: Pro
         const open = onOpen?.(entry);
         const content = (
           <>
-            <time className="feed-time" dateTime={row.at}>
-              {dayAndTime(row.at)}
+            <time className="feed-time" dateTime={row.at} title={fullTime(row.at)}>
+              {clock(row.at, now)}
             </time>{" "}
             {numbered && (
               <>
