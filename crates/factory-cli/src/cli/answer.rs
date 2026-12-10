@@ -1,11 +1,17 @@
 use std::path::PathBuf;
 
 use super::client::Client;
+use super::console::Console;
 use super::error::CliError;
+use super::fzf_picker::Choice;
 use super::image_file::ImageFile;
+use super::outcome_line::name_of;
 use factory_core::api::command::{Command, FindingDecision, QuestionAnswer};
+use factory_core::api::query::Query;
 use factory_core::domain::finding::finding_id::FindingId;
 use factory_core::domain::question::question_id::QuestionId;
+use factory_core::views::finding_view::FindingListView;
+use factory_core::views::question_view::QuestionListView;
 use factory_core::views::task_view::TaskView;
 
 /// One argument a human typed after the task.
@@ -39,6 +45,135 @@ pub fn run(
         decisions: said.iter().filter_map(Said::decision).collect(),
         comment: (!comment.is_empty()).then_some(comment),
     })
+}
+
+/// The key of the entry that asks for the human's own words.
+const OWN: &str = "-own";
+/// The key of the recommendation of an open-ended question.
+const RECOMMENDED: &str = "-recommended";
+/// What a finding awaiting a decision can be decided.
+const DECISIONS: [&str; 3] = ["fix", "leave", "plan"];
+
+/// Asks every open question and undecided finding, then a comment: the
+/// arguments `run` takes (`Q1=a`, `F2=fix`, comment). None when cancelled.
+pub fn ask(
+    client: &Client,
+    console: &Console,
+    task: &str,
+) -> Result<Option<Vec<String>>, CliError> {
+    let Some(picker) = &console.picker else {
+        return Ok(None);
+    };
+    let questions: QuestionListView = client.query(Query::QuestionList {
+        task: task.to_string(),
+        open: true,
+    })?;
+    let findings: FindingListView = client.query(Query::FindingList {
+        task: task.to_string(),
+        markdown: false,
+    })?;
+    let mut said = Vec::new();
+    for question in questions.questions.iter().filter(|q| q.status == "open") {
+        let mut header = format!("{}  {}", question.id, question.question);
+        if let Some(context) = &question.context {
+            header.push_str(&format!("\nwhy: {context}"));
+        }
+        let choices = if question.options.is_empty() {
+            vec![Choice {
+                key: RECOMMENDED.to_string(),
+                label: format!("{} (recommended)", question.recommendation),
+            }]
+        } else {
+            let mut options: Vec<_> = question.options.iter().collect();
+            options.sort_by_key(|option| option.key != question.recommendation);
+            options
+                .into_iter()
+                .map(|option| Choice {
+                    key: option.key.clone(),
+                    label: format!(
+                        "{}) {}{}",
+                        option.key,
+                        option.text,
+                        if option.key == question.recommendation {
+                            " (recommended)"
+                        } else {
+                            ""
+                        }
+                    ),
+                })
+                .collect()
+        };
+        let choices = [choices, vec![own_answer()]].concat();
+        let Some(picked) = picker.pick(&header, &choices)? else {
+            return Ok(None);
+        };
+        let answer = match picked.as_str() {
+            OWN => match console.prompt.ask(&format!("{} answer: ", question.id))? {
+                Some(text) if !text.trim().is_empty() => text,
+                _ => return Ok(None),
+            },
+            RECOMMENDED => question.recommendation.clone(),
+            key => key.to_string(),
+        };
+        said.push(format!("{}={answer}", question.id));
+    }
+    for finding in findings
+        .findings
+        .iter()
+        .filter(|finding| finding.status == "needs-decision")
+    {
+        let mut header = format!("{}  {}", finding.id, finding.summary);
+        if let Some(risk) = &finding.risk {
+            header.push_str(&format!("\nrisk: {risk}"));
+        }
+        let mut decisions = DECISIONS.to_vec();
+        decisions.sort_by_key(|decision| Some(*decision) != finding.recommendation.as_deref());
+        let choices: Vec<Choice> = decisions
+            .into_iter()
+            .map(|decision| Choice {
+                key: decision.to_string(),
+                label: if Some(decision) == finding.recommendation.as_deref() {
+                    format!("{decision} (recommended)")
+                } else {
+                    decision.to_string()
+                },
+            })
+            .collect();
+        let Some(picked) = picker.pick(&header, &choices)? else {
+            return Ok(None);
+        };
+        said.push(format!("{}={picked}", finding.id));
+    }
+    let comment = console.prompt.ask("comment (enter for none): ")?;
+    said.extend(comment.filter(|comment| !comment.trim().is_empty()));
+    Ok(Some(said))
+}
+
+/// `#29 answered Q1, Q2 · planning resumes` / `· still blocked: <reason>`.
+pub fn text(task: &TaskView, said: &[String], console: &Console) -> String {
+    let ids: Vec<&str> = said
+        .iter()
+        .filter_map(|text| text.split_once('=').map(|(id, _)| id))
+        .filter(|id| QuestionId::new(id).is_ok() || FindingId::new(id).is_ok())
+        .collect();
+    let answered = if ids.is_empty() {
+        "answered".to_string()
+    } else {
+        format!("answered {}", ids.join(", "))
+    };
+    let outcome = match &task.blocked {
+        Some(reason) => format!("still blocked: {reason}"),
+        None => format!("{} resumes", task.phase),
+    };
+    let line = format!("{} {answered} · {outcome}", name_of(task));
+    console.style.wrap(2, &line).join("\n") + "\n"
+}
+
+fn own_answer() -> Choice {
+    Choice {
+        key: OWN.to_string(),
+        label: "own answer…".to_string(),
+    }
 }
 
 impl Said {
@@ -88,10 +223,11 @@ fn parse(text: &str) -> Said {
 
 #[cfg(test)]
 mod tests {
+    use super::super::console::Console;
     use super::*;
     use crate::cli::test_support::{
-        SLUG, after, attachments_of, client, finding, finding_repository, idle, image_file,
-        question, question_repository, slug, task_in, task_repository,
+        SLUG, after, attachments_of, client, console, console_picking, finding, finding_repository,
+        idle, image_file, question, question_repository, slug, task_in, task_repository,
     };
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
@@ -920,6 +1056,166 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_answer_every_question_with_its_recommendation() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[question("Q1", QuestionStatus::Open), open_ended("Q2")],
+        );
+        let (fzf, console) = picks(&[1, 1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["Q1=a".to_string(), "Q2=UTC".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("headers")).unwrap(),
+            "Q1  What happens to a todo that is already done?\n\
+             why: It decides the exit code scripts rely on.\n---\n\
+             Q2  What happens to a todo that is already done?\n\
+             why: It decides the exit code scripts rely on.\n---\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "-recommended\tUTC (recommended)\n-own\town answer…\n"
+        );
+    }
+
+    #[test]
+    fn it_should_offer_the_recommended_option_first() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[Question {
+                recommendation: "b".to_string(),
+                ..question("Q1", QuestionStatus::Open)
+            }],
+        );
+        let (fzf, console) = picks(&[1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["Q1=b".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "b\tb) error, exit 1 (recommended)\na\ta) no-op, exit 0\n-own\town answer…\n"
+        );
+    }
+
+    #[test]
+    fn it_should_answer_a_question_in_own_words() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let (_fzf, console) = picks(&[3], &["only on weekdays", ""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["Q1=only on weekdays".to_string()]));
+    }
+
+    #[test]
+    fn it_should_send_nothing_if_the_own_answer_is_blank() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let (_fzf, console) = picks(&[3], &["  ", ""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, None);
+    }
+
+    #[test]
+    fn it_should_decide_findings_interactively() {
+        let dir = TestFactoryDir::new();
+        task_repository(
+            &dir,
+            &[Task {
+                blocked: Some("a finding waits".to_string()),
+                ..task_in(Phase::Verification)
+            }],
+        );
+        finding_repository(
+            &dir,
+            &[
+                finding("F1", FindingStatus::Fixed),
+                finding("F2", FindingStatus::NeedsDecision),
+            ],
+        );
+        let (fzf, console) = picks(&[1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["F2=fix".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "fix\tfix (recommended)\nleave\tleave\nplan\tplan\n"
+        );
+    }
+
+    #[test]
+    fn it_should_send_the_comment_typed_last() {
+        let dir = TestFactoryDir::new();
+        task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(&dir, &[question("Q1", QuestionStatus::Open)]);
+        let (_fzf, console) = picks(&[1], &["store in UTC"]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(
+            said,
+            Some(vec!["Q1=a".to_string(), "store in UTC".to_string()])
+        );
+    }
+
+    #[test]
+    fn it_should_send_nothing_if_cancelled() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[waiting_on_questions()]);
+        question_repository(
+            &dir,
+            &[
+                question("Q1", QuestionStatus::Open),
+                question("Q2", QuestionStatus::Open),
+            ],
+        );
+        let (_fzf, console) = picks(&[1, 0], &[]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, None);
+        assert_eq!(tasks.list().unwrap(), vec![waiting_on_questions()]);
+    }
+
+    #[test]
+    fn it_should_say_the_task_resumes_after_an_answer() {
+        let said = ["Q1=a".to_string(), "Q2=b".to_string(), "thanks".to_string()];
+
+        assert_eq!(
+            text(&numbered_view(None), &said, &console()),
+            "#29 answered Q1, Q2 · planning resumes\n"
+        );
+        assert_eq!(
+            text(&numbered_view(None), &["try again".to_string()], &console()),
+            "#29 answered · planning resumes\n"
+        );
+    }
+
+    #[test]
+    fn it_should_say_the_task_is_still_blocked_after_a_partial_answer() {
+        assert_eq!(
+            text(
+                &numbered_view(Some("1 question(s)")),
+                &["Q1=a".to_string()],
+                &console()
+            ),
+            "#29 answered Q1 · still blocked: 1 question(s)\n"
+        );
+    }
+
     fn waiting_on_decisions() -> Task {
         Task {
             blocked: Some("2 findings need a decision".to_string()),
@@ -932,6 +1228,28 @@ mod tests {
         Task {
             blocked: Some("2 questions".to_string()),
             ..task_in(Phase::Planning)
+        }
+    }
+
+    fn open_ended(id: &str) -> Question {
+        Question {
+            options: vec![],
+            recommendation: "UTC".to_string(),
+            ..question(id, QuestionStatus::Open)
+        }
+    }
+
+    fn picks(picks: &[usize], typed: &[&str]) -> (tempfile::TempDir, Console) {
+        let fzf = tempfile::tempdir().unwrap();
+        let console = console_picking(fzf.path(), picks, typed);
+        (fzf, console)
+    }
+
+    fn numbered_view(blocked: Option<&str>) -> TaskView {
+        TaskView {
+            number: Some(29),
+            blocked: blocked.map(String::from),
+            ..TaskView::from(task_in(Phase::Planning))
         }
     }
 }

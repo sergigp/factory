@@ -9,7 +9,19 @@ use factory_server::events::Event;
 
 /// What happens to a task from now on, as the server says it. It ends
 /// with an error if the server stops saying.
-pub type TaskEvents = Box<dyn Iterator<Item = Result<Event, CliError>>>;
+pub type TaskEvents = Box<dyn Iterator<Item = Result<Event, CliError>> + Send>;
+
+/// The lines of a followed log, as the server says them, then `End`. It
+/// ends with an error if the server stops saying.
+pub type LogLines = Box<dyn Iterator<Item = Result<LogLine, CliError>> + Send>;
+
+/// What a followed log says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LogLine {
+    Line(String),
+    /// The session that wrote the log is over.
+    End,
+}
 
 /// What the command line asks of the server's scheduler. A project is
 /// named as `--project` names it; none means every project.
@@ -36,4 +48,13 @@ pub trait Transport {
 
     /// The events of a task, from the moment this returns.
     fn events(&self, project: &ProjectSelector, task: &str) -> Result<TaskEvents, CliError>;
+
+    /// `GET …/logs?follow=true&tail=<tail>`: the followed log's lines, then
+    /// `End`.
+    fn log_lines(
+        &self,
+        project: &ProjectSelector,
+        task: &str,
+        tail: usize,
+    ) -> Result<LogLines, CliError>;
 }

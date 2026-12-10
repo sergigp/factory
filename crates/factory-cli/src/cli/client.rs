@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use super::error::CliError;
-use super::transport::{SchedulerRequest, TaskEvents, Transport};
+use super::transport::{LogLines, SchedulerRequest, TaskEvents, Transport};
 use factory_core::api::command::Command;
 use factory_core::api::error::ApiError;
 use factory_core::api::project_selector::ProjectSelector;
@@ -52,6 +52,11 @@ impl Client {
     /// The events of a task, from the moment this returns.
     pub fn events(&self, task: &str) -> Result<TaskEvents, CliError> {
         self.transport.events(&self.project, task)
+    }
+
+    /// The lines of the task's followed log: the last `tail`, then live.
+    pub fn log_lines(&self, task: &str, tail: usize) -> Result<LogLines, CliError> {
+        self.transport.log_lines(&self.project, task, tail)
     }
 
     pub fn scheduler(&self, request: SchedulerRequest) -> Result<SchedulerView, CliError> {

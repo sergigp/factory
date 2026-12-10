@@ -1,5 +1,5 @@
 use super::error::CliError;
-use super::transport::{SchedulerRequest, TaskEvents, Transport};
+use super::transport::{LogLines, SchedulerRequest, TaskEvents, Transport};
 use factory_core::api::Api;
 use factory_core::api::command::Command;
 use factory_core::api::project_selector::ProjectSelector;
@@ -44,6 +44,15 @@ impl Transport for InProcessTransport {
     fn events(&self, _project: &ProjectSelector, _task: &str) -> Result<TaskEvents, CliError> {
         Err(CliError::new(ErrorCode::Internal, NO_SERVER))
     }
+
+    fn log_lines(
+        &self,
+        _project: &ProjectSelector,
+        _task: &str,
+        _tail: usize,
+    ) -> Result<LogLines, CliError> {
+        Err(CliError::new(ErrorCode::Internal, NO_SERVER))
+    }
 }
 
 #[cfg(test)]
@@ -63,11 +72,13 @@ mod tests {
             client.run(SLUG),
             client.scheduler(SchedulerRequest::Status),
             client.events(SLUG).map(|_| ()),
+            client.log_lines(SLUG, 20).map(|_| ()),
         );
 
         assert_eq!(
             asked,
             (
+                Err(CliError::new(ErrorCode::Internal, NO_SERVER)),
                 Err(CliError::new(ErrorCode::Internal, NO_SERVER)),
                 Err(CliError::new(ErrorCode::Internal, NO_SERVER)),
                 Err(CliError::new(ErrorCode::Internal, NO_SERVER)),

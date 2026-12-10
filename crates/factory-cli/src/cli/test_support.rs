@@ -6,9 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::client::Client;
+use super::console::Console;
+use super::fzf_picker::FzfPicker;
+pub use super::fzf_picker::tests::fake_fzf;
 use super::http_transport::HttpTransport;
 use super::in_process_transport::InProcessTransport;
 use super::server_address::{AddressSource, ServerAddress};
+use super::style::Style;
+use super::terminal_prompt::ScriptedPrompt;
 use factory_core::api::Api;
 use factory_core::api::project_selector::ProjectSelector;
 use factory_core::domain::agent::agent_exit::AgentExit;
@@ -204,4 +209,59 @@ pub fn attachments_of(dir: &TestFactoryDir) -> Vec<(String, Vec<u8>)> {
 /// Fakes with nothing in them, to override the ones a test cares about.
 pub fn ports(dir: &TestFactoryDir) -> Ports {
     Ports::fake(clock(), dir.playbooks_dir())
+}
+
+/// The console of the tests: 60 columns, no colour, the fixed clock, no
+/// picker, and nothing typed.
+pub fn console() -> Console {
+    Console {
+        picker: None,
+        prompt: Box::new(ScriptedPrompt::typing(&[])),
+        clock: clock(),
+        style: Style::new(60, false),
+    }
+}
+
+/// The console of the tests with the real `FzfPicker` over a fake `fzf`
+/// that picks, one line number per call (0 cancels), and a prompt that
+/// types `typed`. The headers fzf is given are appended to
+/// `<dir>/headers`.
+pub fn console_picking(dir: &Path, picks: &[usize], typed: &[&str]) -> Console {
+    let queue = dir.join("picks");
+    let numbers: String = picks.iter().map(|pick| format!("{pick}\n")).collect();
+    std::fs::write(&queue, numbers).unwrap();
+    let script = format!(
+        "n=$(head -n 1 {queue})\n\
+         tail -n +2 {queue} > {queue}.next && mv {queue}.next {queue}\n\
+         while [ \"$1\" != \"--header\" ] && [ $# -gt 0 ]; do shift; done\n\
+         printf '%s\\n---\\n' \"$2\" >> {headers}\n\
+         cat > {queue}.in\n\
+         [ \"$n\" = 0 ] && exit 130\n\
+         sed -n \"${{n}}p\" {queue}.in",
+        queue = queue.display(),
+        headers = dir.join("headers").display(),
+    );
+    let program = fake_fzf(dir, &script);
+    Console {
+        picker: Some(Box::new(FzfPicker::new(program))),
+        prompt: Box::new(ScriptedPrompt::typing(typed)),
+        ..console()
+    }
+}
+
+/// The task with the number it has in its project.
+pub fn numbered(task: Task, number: u32) -> Task {
+    Task {
+        number: Some(factory_core::domain::task::task_number::TaskNumber::new(number).unwrap()),
+        ..task
+    }
+}
+
+/// The task named `slug`, in `phase`, with its number and title.
+pub fn titled(slug: &str, number: u32, phase: Phase, title: &str) -> Task {
+    Task {
+        slug: factory_core::domain::task::task_slug::TaskSlug::new(slug).unwrap(),
+        title: Some(factory_core::domain::task::task_title::TaskTitle::new(title).unwrap()),
+        ..numbered(task_in(phase), number)
+    }
 }

@@ -36,7 +36,7 @@ factory build add-rate-limiting-api            # agents build, verify and open t
 factory approve add-rate-limiting-api          # if its route is human: the factory then merges it
 ```
 
-`factory list --waiting` shows what waits on you, `factory status <task>` the legal next commands, `factory --help` everything else. Commands reach the server at `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`.
+A task is named by its number (`29` or `#29`) or its slug; left out, on a terminal with `fzf`, a picker opens over the open tasks. `factory list --waiting` shows what waits on you, `factory status <task>` the legal next commands, `factory --help` everything else. Commands reach the server at `FACTORY_SERVER`, else `server` in `~/.config/factory/client.toml`, else `http://127.0.0.1:7777`.
 
 ## Phases
 

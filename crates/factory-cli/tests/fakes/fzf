@@ -1,0 +1,6 @@
+#!/bin/sh
+# `fzf` for the unit tests: runs the `fzf.sh` written next to the link it is
+# called through (see `fzf_picker::tests::fake_fzf`). This file is never
+# written while the tests run, so executing it cannot fail with
+# "Text file busy" when another test thread forks.
+exec /bin/sh "$(dirname "$0")/fzf.sh" "$@"
