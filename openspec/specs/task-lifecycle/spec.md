@@ -327,7 +327,7 @@ The system SHALL append one history entry for every move and every in-phase even
 - **THEN** its line reads `<date> <time>  [building] -> [verification]  done: built`
 
 ### Requirement: List tasks
-`factory list` SHALL return the project's tasks that are not archived, ordered by creation time, then slug, each with `agent_running`, `open_questions` and `findings_awaiting_decision`. With `--waiting` it SHALL return only the tasks waiting on a human. A task file that cannot be read SHALL be skipped with a warning rather than fail the list.
+`factory list` SHALL return the project's open tasks (neither closed nor cancelled), ordered by creation time, then slug, each with `agent_running`, `open_questions` and `findings_awaiting_decision`; `factory list --all` SHALL add the project's ended tasks that are not archived. With `--waiting` it SHALL return only the tasks waiting on a human. A task file that cannot be read SHALL be skipped with a warning rather than fail the list.
 
 #### Scenario: Oldest first
 - **WHEN** `json-output` was created after `add-due-dates`
@@ -341,27 +341,20 @@ The system SHALL append one history entry for every move and every in-phase even
 - **WHEN** a task was closed two days ago
 - **THEN** `factory list` does not list it
 
+#### Scenario: Ended tasks with --all
+- **WHEN** a task was closed today
+- **THEN** `factory list` does not list it and `factory list --all` does
+
 ### Requirement: List text form
-As text, `factory list` SHALL print one line per task: its slug in a column at least 32 wide (widened to the longest slug), its phase, then `agent running` and/or `blocked: <reason>`. An empty list SHALL print `no tasks; add one with \`factory add "<description>"\``, or with `--waiting` `no task is waiting on you`.
+As text, `factory list` SHALL print one short row per task as the `cli` capability's "List text" says. An empty list SHALL print `no tasks; add one with \`factory add "<description>"\``, or with `--waiting` `no task is waiting on you`.
 
 #### Scenario: Nothing waiting
 - **WHEN** only a closed task exists
 - **THEN** `factory list --waiting` prints `no task is waiting on you`
 
 #### Scenario: Running and blocked
-- **WHEN** an agent runs a task that is blocked with `a question`
-- **THEN** its line ends with `agent running, blocked: a question`
-
-### Requirement: List every project
-`factory list --all [--waiting]` SHALL list the tasks of every project, each project with `name`, `repository`, `readiness` (see `project-readiness`), `tasks` and `error` (set when its tasks cannot be read; the other projects are still listed). Combined with `--project` it SHALL fail with `invalid-input`. As text, a project that is not ready SHALL show "not ready: <missing joined by '; '>" under its name.
-
-#### Scenario: All projects with a project named
-- **WHEN** a human runs `factory list --all --project todo-cli`
-- **THEN** the command fails with code `invalid-input` and message `--all lists every project; it cannot be combined with --project`
-
-#### Scenario: A project that is not ready
-- **WHEN** `yarrtube` declares no playbook and `factory list --all` runs
-- **THEN** `yarrtube` is listed with `readiness.ready: false` and its tasks, and the text shows "not ready: no playbook declared for planning; …" under its name
+- **WHEN** an agent started 4 minutes ago on task 29 "Phone CLI", in planning
+- **THEN** its row reads `#29  planning  agent · 4m  Phone CLI`
 
 ### Requirement: Task status
 `factory status <task>` SHALL return the task view plus `task_dir` (the task's directory under `FACTORY_HOME`), `plan` (the plan's path in the worktree, when the project declares where plans go and the task has a worktree), and in a phase where an agent works `playbook` or `playbook_problem` (see `agent-runs`).
@@ -556,23 +549,23 @@ Each archived task SHALL have an `outcome`: `cancelled` for a cancelled task; `c
 - **THEN** its `outcome` is `closed`
 
 ### Requirement: Lists leave archived tasks out
-`factory list`, `factory list --waiting`, `factory list --all` and every route that answers them SHALL leave archived tasks out. A task closed or cancelled today or in the 6 days before SHALL still be listed.
+`factory list`, `factory list --waiting`, `factory list --all`, `GET /tasks` and every route that answers them SHALL leave archived tasks out. A task closed or cancelled today or in the 6 days before SHALL still be listed by `factory list --all` and by the routes.
 
 #### Scenario: Board after midnight
 - **WHEN** one task was cancelled yesterday and one closed today
-- **THEN** `factory list` lists both
+- **THEN** `factory list --all` lists both
 
 #### Scenario: Board over 3 days
 - **WHEN** on Wednesday one task was cancelled on Saturday, one closed on Monday and one closed today
-- **THEN** `factory list` lists all three
+- **THEN** `factory list --all` lists all three
 
 #### Scenario: Board over 7 days
 - **WHEN** on Wednesday one task was cancelled on the Wednesday before, one closed on the Thursday before and one closed today
-- **THEN** `factory list` lists the one closed today and the one closed on Thursday, not the one cancelled on the Wednesday before
+- **THEN** `factory list --all` lists the one closed today and the one closed on Thursday, not the one cancelled on the Wednesday before
 
 #### Scenario: Every project
 - **WHEN** a project has a task closed two weeks ago and a backlog task
-- **THEN** `factory list --all` lists only the backlog task under that project
+- **THEN** `GET /tasks` lists only the backlog task under that project
 
 ### Requirement: List archived tasks
 `factory list --archived` SHALL return `{tasks, counts, more}`: the project's archived tasks, newest `closed_at` first then by slug, each `{slug, number, title, description, outcome, pull_request_url, closed_at, cost_usd, agent_seconds}`, `cost_usd` its cost in dollars and `agent_seconds` its agent time (see `task-usage`). `search` SHALL keep tasks whose title or description contains it, ignoring case and surrounding blanks; `outcome` SHALL keep one outcome. `offset` (default 0) and `limit` (1–200, default 50) SHALL page what is kept.

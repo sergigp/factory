@@ -108,6 +108,32 @@ fn it_should_list_the_projects_outside_a_repository() {
 }
 
 #[test]
+fn it_should_fail_to_list_with_all_outside_a_repository() {
+    let home = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+
+    let server = serve(home.path());
+
+    let output = factory(&server.address, outside.path(), &["list", "--all"]);
+
+    assert_eq!(
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap()
+        ),
+        (
+            Some(1),
+            String::new(),
+            format!(
+                "error: not inside a git repository: {}; pass --project <name> (see `factory projects`) or cd into a repository\n",
+                outside.path().canonicalize().unwrap().display()
+            )
+        )
+    );
+}
+
+#[test]
 fn it_should_fail_if_no_server_answers() {
     let outside = tempfile::tempdir().unwrap();
     let nobody = TcpListener::bind("127.0.0.1:0")

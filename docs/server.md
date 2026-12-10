@@ -71,7 +71,7 @@ JSON over HTTP, under `/api/v1` (left out below), so the web UI can have `/`. Th
 - `GET /version`: the binary's version and the API's.
 - `GET /projects`, `POST /projects` `{repository}`: list the projects, with their readiness; register a repository (`init`).
 - `GET /projects/{p}/config`: the project's config.
-- `GET /tasks?waiting=true`: the tasks of every project (`list --all [--waiting]`).
+- `GET /tasks?waiting=true`: the tasks of every project, for the desktop board. The command line no longer lists them: `list --all` adds the recently ended tasks of the project you are in.
 - `GET /projects/{p}/tasks`, `POST /projects/{p}/tasks` `{description, slug?}`: list a project's tasks (archived ones left out); add one.
 - `GET /projects/{p}/archive`, `GET /projects/{p}/archive/stats`: the tasks closed or cancelled before the last 7 days, searched, filtered, sorted and paged; the last 30 days' totals.
 - `GET /projects/{p}/activity?before=&limit=`: the timeline entries of every task of the project, newest first, paged.
