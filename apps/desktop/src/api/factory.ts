@@ -51,7 +51,7 @@ export type ArchiveOutcome = "merged" | "closed" | "cancelled";
 /** How the archived list is ordered: newest closed, most expensive or most agent time first. */
 export type ArchiveSort = "newest" | "cost" | "longest";
 
-/** A task closed or cancelled before the last 3 days, as the Archive lists it. */
+/** A task closed or cancelled before the last 7 days, as the Archive lists it. */
 export interface ArchivedTask {
   slug: string;
   number?: number;
@@ -165,7 +165,7 @@ export interface Task {
   current_log?: string;
   /** What its agents cost, in dollars; absent without recorded usage and from older servers. */
   readonly cost_usd?: number;
-  /** Closed or cancelled before the last 3 days; absent from older servers. */
+  /** Closed or cancelled before the last 7 days; absent from older servers. */
   archived?: boolean;
   /** The branch a cancel kept; absent unless cancelled from a phase with a worktree. */
   kept_branch?: string;

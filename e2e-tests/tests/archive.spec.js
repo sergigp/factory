@@ -1,6 +1,6 @@
 import { test, expect } from '../helpers/fixtures.js'
 
-// A task closed or cancelled before the last 3 days leaves the board for the Archive,
+// A task closed or cancelled before the last 7 days leaves the board for the Archive,
 // where it opens read-only.
 
 test('an archived task leaves the board and opens read-only from the archive', async ({ page, factory }) => {
@@ -40,7 +40,7 @@ test('an archived task shows what its agents spent', async ({ page, factory }) =
   factory.release('planning')
   await expect.poll(() => factory.status('add-due-dates').phase).toBe('ready-to-build')
   factory.cli('cancel', 'add-due-dates')
-  factory.backdate('add-due-dates', 4)
+  factory.backdate('add-due-dates', 8)
 
   await page.reload()
   await page.getByRole('button', { name: 'Archive' }).click()

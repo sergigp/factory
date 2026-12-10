@@ -72,8 +72,8 @@ it("should show a thumbnail of each image next to the title, opening it at full 
   ]);
 });
 
-it("should leave out tasks closed before the last three days", async () => {
-  seed(mergedToday(), cancelledToday(), anArchivedFakeTask({ slug: "add-done-command", closed_at: minutesAgo(3 * 24 * 60) }));
+it("should leave out tasks closed before the last seven days", async () => {
+  seed(mergedToday(), cancelledToday(), anArchivedFakeTask({ slug: "add-done-command", closed_at: minutesAgo(7 * 24 * 60) }));
   const project = await boardProject("todo-cli");
   const sections = boardSections(project.tasks, "todo-cli", undefined, TEST_NOW);
 

@@ -273,9 +273,9 @@ export function seedProjects(now: Date): FakeProject[] {
     worked(closed("fix-typo-help-text", "Fix a typo in the help text.", days(6)), ["building", 120, 1.1], ["publishing", 60, 0.5]),
     worked(seeded({ slug: "remote-sync", description: "Sync todos with a remote server.", phase: "cancelled", kept_branch: "remote-sync", updated_at: days(4) }, { history: [entry(days(6), "created", "backlog", "backlog"), entry(days(4), "cancelled", "planning", "cancelled")] }), ["planning", 720, 1.1]),
     worked(seeded({ slug: "interactive-mode", description: "An interactive mode with arrow keys.", phase: "cancelled", kept_branch: "interactive-mode", updated_at: days(7) }, { history: [entry(days(9), "created", "backlog", "backlog"), entry(days(7), "cancelled", "building", "cancelled")] }), ["planning", 700, 3], ["building", 2100, 9]),
-    // Older tasks, which only the Archive lists: this week, last week and earlier months.
-    worked(merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(1)), ["planning", 600, 2.4], ["building", 3000, 12.6], ["verification", 900, 3.1], ["publishing", 240, 1.2], ["revise", 180, 0.9]),
-    worked(cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(2)), ["planning", 2400, 6.3]),
+    // Older tasks, which only the Archive lists: last week, the week before and earlier months.
+    worked(merged("export-to-markdown", "Export the todos as a markdown checklist.", "https://github.com/sample/todo-cli/pull/38", days(8)), ["planning", 600, 2.4], ["building", 3000, 12.6], ["verification", 900, 3.1], ["publishing", 240, 1.2], ["revise", 180, 0.9]),
+    worked(cancelledAt("sync-with-calendar", "Show due todos in the system calendar.", days(10)), ["planning", 2400, 6.3]),
     worked(merged("sort-by-priority", "Sort the list by priority.", "https://github.com/sample/todo-cli/pull/35", days(9)), ["planning", 1500, 5], ["building", 9600, 31], ["verification", 2400, 8], ["publishing", 600, 2]),
     cancelledAt("web-dashboard", "A web dashboard for the todos.", days(11)),
     worked(merged("shell-completions", "Complete commands and todo names in the shell.", "https://github.com/sample/todo-cli/pull/30", days(40)), ["planning", 900, 4], ["building", 6720, 18.75]),

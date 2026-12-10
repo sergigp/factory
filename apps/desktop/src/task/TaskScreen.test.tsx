@@ -1147,9 +1147,9 @@ function aTaskThatCouldNotRun(): FakeTask {
   );
 }
 
-/** A task merged three days ago, which only the archive lists. */
+/** A task merged seven days ago, which only the archive lists. */
 function anArchivedTask(): FakeTask {
-  return anArchivedFakeTask({ slug: "add-done-command", description: "Add a done command.", closed_at: ago(3 * 24 * 60) });
+  return anArchivedFakeTask({ slug: "add-done-command", description: "Add a done command.", closed_at: ago(7 * 24 * 60) });
 }
 
 /** The worktree, branch and plan folder of a task the factory started. */
