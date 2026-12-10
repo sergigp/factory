@@ -156,6 +156,59 @@ In the full task view text, the `agent:` line SHALL read `running since <agent_s
 - **WHEN** the user runs `factory route 29 human` on task 29 in review
 - **THEN** stdout is `#29 route human · review · on PR`
 
+### Requirement: Question and finding verbs
+The command line SHALL accept `question add <TASK> --question <Q> [--context <C>] [--option <O>]... --recommendation <R>`, `question list [TASK] [--open]`, `finding add <TASK> --severity <S> --category <C> --location <L> --summary <S> --status <S> [--risk <R>] [--recommendation <R>]`, `finding fixed <TASK> <ID>...`, `finding list [TASK] [--markdown]` and `comment <TASK> <COMMENT_ID> <OUTCOME> --note <NOTE> [--reply <TEXT>] [--finding <ID>] [--question <ID>]`, sending every value as typed for the server to validate (see `questions`, `findings`, `pull-request-review`). The `[TASK]` of `question list` and `finding list` left out is picked as "Picking the task" says; the `<TASK>` of the other verbs is always required.
+
+#### Scenario: Options in order
+- **WHEN** an agent runs `factory question add t --question "Where?" --option "In the file" --option "In a table" --recommendation a`
+- **THEN** the server receives the two options in that order, lettered `a` and `b`
+
+#### Scenario: Finding fixed without ids
+- **WHEN** the user runs `factory finding fixed add-due-dates`
+- **THEN** it fails as a usage error
+
+#### Scenario: Comment needs a note
+- **WHEN** the user runs `factory comment add-due-dates r12 done`
+- **THEN** it fails as a usage error because `--note` is required
+
+#### Scenario: Comment prints the comment
+- **WHEN** an agent records `done` for `r12` with note `renamed`
+- **THEN** it prints `r12  done: renamed`, or the comment as JSON with `--json`
+
+#### Scenario: Question list without a task off a terminal
+- **WHEN** a script runs `factory question list --open` with stdout piped
+- **THEN** it fails as a usage error because `<TASK>` is required
+
+### Requirement: Verbs that need no repository
+`projects`, `scheduler status|pause|resume`, `run` without a task and `init --repository <PATH>` SHALL work from any directory. `list`, with or without `--all`, is project-scoped: it needs the repository's project or `--project`.
+
+#### Scenario: Projects outside a repository
+- **WHEN** the user runs `factory projects --json` outside any repository on a server with no project
+- **THEN** stdout is `[]` and the exit status is 0
+
+#### Scenario: All with project
+- **WHEN** the user runs `factory list --all --project todo-cli`
+- **THEN** the open and recently ended tasks of `todo-cli` are listed and the exit status is 0
+
+### Requirement: Run
+`run <TASK>` SHALL ask the server to drive the task now and, once its run holds it, print the terse line of the task (see "Terse output of human verbs"), or the task view with `--json`: to start its agent, or, for a task in `review` or `merging`, to watch its pull request at once whatever `[review] poll_secs` says (see `pull-request-review`). `run` without a task SHALL resume the scheduler as `scheduler resume` does (only the project named with `--project`, or every project without it) and print the scheduler view. Its help SHALL say that with `--project` only that project is resumed.
+
+#### Scenario: Nothing to run
+- **WHEN** the user runs `factory run t` on a task in ready-to-build
+- **THEN** it fails with code `no-agent-works` and message `no agent works in ready-to-build: there is nothing to run`
+
+#### Scenario: Watch now
+- **WHEN** the user runs `factory run 29` on a task in review whose pull request was just merged on GitHub
+- **THEN** stdout is `#29 agent started · closed · -`, and with `--json` the task is printed `closed`, with `merged outside` in its history
+
+#### Scenario: Resume
+- **WHEN** the user runs `factory run` while the scheduler is paused for every project
+- **THEN** the scheduler is resumed and its view is printed with `paused: false`
+
+#### Scenario: Help names the project scope
+- **WHEN** the user runs `factory run --help`
+- **THEN** the help says that without a task it resumes the scheduler, for the project named with `--project` only when one is named
+
 ## ADDED Requirements
 
 ### Requirement: Task numbers as task arguments
@@ -208,10 +261,14 @@ Esc in any fzf the CLI opens (a task, a document, an answer) SHALL cancel the ve
 - **THEN** nothing is sent and the task stays blocked
 
 ### Requirement: Waiting label
-Human text SHALL say who a task waits on with a label: `needs you · <span>` when it waits on a human, `agent · <span>` when an agent runs it (span since the agent started), `queued` when it waits on an agent none runs, `on PR` when it waits on its pull request, `-` when it waits on nobody. The span without an agent is since the phase started. A span is `<1m`, `<n>m` under an hour, `<n>h` under a day, else `<n>d`.
+Human text SHALL say who a task waits on with a label: `needs you · <span>` when it waits on a human, `agent · <span>` when an agent runs it (span since the agent started), `queued` when it waits on an agent none runs, `on PR` when it waits on its pull request, `-` when it waits on nobody. Without an agent, the span is since the task's phase clock last started (`phase_clock.since`) when it is running, else since the task last changed (`updated_at`): a blocked task's span counts from its last change (being blocked, a partial answer), not from when its phase started. A span is `<1m`, `<n>m` under an hour, `<n>h` under a day, else `<n>d`.
+
+#### Scenario: Blocked since its last change
+- **WHEN** a task entered planning 26 hours ago and was blocked 1 hour ago, with no change since
+- **THEN** its label is `needs you · 1h`
 
 #### Scenario: Blocked for long
-- **WHEN** a task blocked in planning entered planning 26 hours ago
+- **WHEN** a blocked task last changed 26 hours ago
 - **THEN** its label is `needs you · 1d`
 
 #### Scenario: Agent at work
@@ -238,7 +295,7 @@ Without flags, `status` SHALL print, each part only when it has content: `#<n> <
 - **THEN** stdout is the task view as JSON, as before this change
 
 ### Requirement: Status details
-`status --full` SHALL add, after the short status, the whole description under `description:`, then `worktree:`, `branch:`, `task files:`, one `attachment:` per attachment, `plan:`, `playbook:` and `route:` when they have a value, then every next step the server gives, unchanged, under `all next steps:`. `status --cost` SHALL add `cost:` with one line per phase that had sessions, `<phase>  <n> session(s)  <span>  $<dollars>.<cents>`, and `total  $<dollars>.<cents>`. `--all` SHALL add both.
+`status --full` SHALL replace the short status's description head with the whole description, printed after the short status's other parts under `description:`, then `worktree:`, `branch:`, `task files:`, one `attachment:` per attachment, `plan:`, `playbook:` and `route:` when they have a value, then every next step the server gives, unchanged, under `all next steps:`. `status --cost` SHALL add `cost:` with one line per phase that had sessions, `<phase>  <n> session(s)  <span>  $<dollars>.<cents>`, and `total  $<dollars>.<cents>`. `--all` SHALL add both.
 
 #### Scenario: Cost per phase
 - **WHEN** task 29 had 2 planning sessions of 14 minutes in all costing $2.26 and 1 building session of 1 hour costing $5.00
@@ -246,7 +303,7 @@ Without flags, `status` SHALL print, each part only when it has content: `#<n> <
 
 #### Scenario: Full details
 - **WHEN** the user runs `factory status 29 --full` on a task with a worktree
-- **THEN** the whole description and a `worktree:` line are printed, and `all next steps:` lists the server's next steps with the slug
+- **THEN** the description's first lines are not printed after the `blocked:`/`PR:` lines; the whole description is printed once, under `description:` after `next:`, then a `worktree:` line, and `all next steps:` lists the server's next steps with the slug
 
 ### Requirement: Next commands in the short status
 The short status SHALL list, under `next:`, only the server's next steps whose verb is not an agent's (`report`, `gate`, `advance`, `instructions`, `comment`, `question add`, `finding add`, `finding fixed`), with the task's slug replaced by its number, plus `factory attach <n>` while an agent runs the task. With none, `next:` is left out.

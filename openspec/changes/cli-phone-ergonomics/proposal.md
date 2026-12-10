@@ -24,7 +24,8 @@ The factory CLI is meant to be used from a phone over SSH, to see how tasks go a
 
 ### Modified Capabilities
 
-- `cli`: task numbers, fzf picking, `list` default and rows, short `status`, interactive and terse `answer`, terse human verbs, `show`, `attach`, hidden agent verbs, relative times, width and colour.
+- `cli`: task numbers, fzf picking, `list` default and rows, short `status`, interactive and terse `answer`, terse human verbs, `show`, `attach`, hidden agent verbs, relative times, width and colour; `question list`/`finding list` take an optional task; `run <task>` prints the terse line; `list --all` no longer lists every project nor works outside a repository.
+- `task-lifecycle`: `factory list` returns open tasks and `--all` adds the ended ones; list rows as `cli` says; "List every project" removed from the CLI (`GET /tasks` unchanged).
 
 ## Complexity
 

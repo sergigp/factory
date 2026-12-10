@@ -10,6 +10,7 @@
 - Assumed: `list --json` follows the open-only default; Esc exits 130 with `cancelled` on stderr; `attach --json` prints raw log lines; `remove` keeps its one-line text; `attach` on a task with no log says so and exits 0.
 - Risks: large PR (seven areas); fzf flags vary across versions (only `--header`, `--with-nth`, `--delimiter`, `--no-sort`); a dropped SSE stream ends `attach` with an error.
 - Decided while building: `list::row_lines` takes the `Style` and clock instead of the `Console` (the picker lays rows out without a console); `Style::wrap_after` keeps a fixed prefix in front of wrapped text; `attach` prints the header only while an agent runs; the spec delta in this change is merged into `openspec/specs/cli` when the change is archived.
+- Revised after verification (F3, F4, F27, human: "the decisions we made are the final, change the spec if needed"): the specs follow the built code, not the reverse: the waiting label of a blocked task counts from its last change (`updated_at`), not from its phase start (that would need the timeline per row of `list`); `status --full` prints the description once, under `description:`, not the head too; the delta now also modifies `cli` "Question and finding verbs", "Verbs that need no repository", "Run" and `task-lifecycle` "List tasks", "List text form", "Lists leave archived tasks out", and removes `task-lifecycle` "List every project". The added tests pin these scenarios and are expected to pass at once.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -366,6 +367,7 @@ List (`list.rs`)
 - `it_should_leave_ended_tasks_out_unless_asked`: `run(.., false, false)` vs `run(.., false, true)` task lists.
 - `it_should_label_who_each_task_waits_on`: queued, on PR, `-`, and the slug for an untitled task.
 - `it_should_cut_a_long_title_to_the_width`: row ends in `…` at 60 columns.
+- `it_should_count_a_blocked_span_from_the_last_change` (`waiting_label.rs`): blocked task, `phase_clock.since` null, entered planning 26h ago, `updated_at` 1h ago → `needs you · 1h`.
 - `it_should_list_nothing_if_there_are_no_tasks` / `it_should_say_nothing_is_waiting_if_no_task_waits_on_a_human`: existing, kept.
 
 Short status (`status.rs`)
@@ -378,6 +380,7 @@ Short status (`status.rs`)
 
 Status details (`status.rs`)
 - `it_should_show_paths_and_every_next_step_with_full`.
+- `it_should_print_the_whole_description_once_with_full`: whole text with `--full`: no description head after the `blocked:` line, the description only under `description:`.
 - `it_should_show_cost_per_phase`: sessions in two phases → per-phase lines and total.
 - Existing `it_should_show_a_task_with_its_next_steps` … `it_should_show_where_the_plan_is_if_the_project_says_where_plans_go`: kept on `run` (JSON view unchanged).
 
@@ -395,6 +398,7 @@ Terse output (`outcome_line.rs`, `answer.rs`, verb files)
 - `it_should_say_the_task_resumes_after_an_answer`: `#29 answered Q1, Q2 · planning resumes`.
 - `it_should_say_the_task_is_still_blocked_after_a_partial_answer`.
 - `it_should_name_a_task_without_number_by_slug`.
+- `it_should_say_a_run_started_in_one_line`: `run 29` on a task in review whose PR was merged → `#29 agent started · closed · -`.
 
 Show (`show.rs`)
 - `it_should_show_the_request`.
@@ -446,3 +450,6 @@ Process tests (real `factory` binary against a real `factory serve`), `crates/fa
 - `exit_codes.rs` `it_should_fail_to_list_archived_with_all_as_a_usage_error`: existing, kept (`--all` now means with ended tasks), still exit 2.
 - `phone_flows.rs` `it_should_list_show_status_and_answer_a_task_by_number`: `list`, `status 1`, `show 1 request`, `answer 1 Q1=a` print the short texts.
 - `phone_flows.rs` `it_should_hide_agent_verbs_from_help`: `factory --help` / `factory report --help`.
+- `outside_a_repository.rs` `it_should_fail_to_list_with_all_outside_a_repository`: `factory --json list --all` outside a repository → `not-in-repository`, exit 1.
+- `exit_codes.rs` `it_should_list_a_named_projects_tasks_with_all`: `factory list --all --project <name>` from outside its repository → exit 0, its rows.
+- `exit_codes.rs` `it_should_fail_to_list_questions_without_a_task_off_a_terminal_as_a_usage_error`: `factory question list --open` piped → exit 2.
