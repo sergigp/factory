@@ -10,7 +10,7 @@ use factory_core::views::archive_view::ArchiveView;
 use factory_core::views::task_view::{TaskListView, TaskView};
 
 /// The project's open tasks, and with `ended` those that ended in the last
-/// 3 days too.
+/// 7 days too.
 pub fn run(client: &Client, waiting: bool, ended: bool) -> Result<TaskListView, CliError> {
     let list: TaskListView = client.query(Query::List { waiting })?;
     Ok(if ended {

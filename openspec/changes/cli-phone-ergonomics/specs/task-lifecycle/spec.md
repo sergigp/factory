@@ -31,7 +31,7 @@ As text, `factory list` SHALL print one short row per task as the `cli` capabili
 - **THEN** its row reads `#29  planning  agent · 4m  Phone CLI`
 
 ### Requirement: Lists leave archived tasks out
-`factory list`, `factory list --waiting`, `factory list --all`, `GET /tasks` and every route that answers them SHALL leave archived tasks out. A task closed or cancelled today, yesterday or the day before SHALL still be listed by `factory list --all` and by the routes.
+`factory list`, `factory list --waiting`, `factory list --all`, `GET /tasks` and every route that answers them SHALL leave archived tasks out. A task closed or cancelled today or in the 6 days before SHALL still be listed by `factory list --all` and by the routes.
 
 #### Scenario: Board after midnight
 - **WHEN** one task was cancelled yesterday and one closed today
@@ -39,10 +39,14 @@ As text, `factory list` SHALL print one short row per task as the `cli` capabili
 
 #### Scenario: Board over 3 days
 - **WHEN** on Wednesday one task was cancelled on Saturday, one closed on Monday and one closed today
-- **THEN** `factory list --all` lists the one closed today and the one closed on Monday, not the one cancelled on Saturday
+- **THEN** `factory list --all` lists all three
+
+#### Scenario: Board over 7 days
+- **WHEN** on Wednesday one task was cancelled on the Wednesday before, one closed on the Thursday before and one closed today
+- **THEN** `factory list --all` lists the one closed today and the one closed on Thursday, not the one cancelled on the Wednesday before
 
 #### Scenario: Every project
-- **WHEN** a project has a task closed last week and a backlog task
+- **WHEN** a project has a task closed two weeks ago and a backlog task
 - **THEN** `GET /tasks` lists only the backlog task under that project
 
 ## REMOVED Requirements

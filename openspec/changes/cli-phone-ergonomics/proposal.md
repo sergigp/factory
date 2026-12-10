@@ -6,7 +6,7 @@ The factory CLI is meant to be used from a phone over SSH, to see how tasks go a
 
 - Every task argument accepts the task number (`29`, `#29`) or the slug; the CLI resolves numbers from the task list and the archive.
 - Leaving out the task (on verbs where it is the only required positional) on a terminal with `fzf` installed opens fzf over the open tasks; otherwise the usual usage error. `--json` never opens fzf.
-- **BREAKING** `list` shows open tasks only; `--all` now adds the ended ones of the last 3 days instead of listing every project (the server's `GET /tasks` stays). One short row per task: `#29  planning  needs you · 18m  <title>`.
+- **BREAKING** `list` shows open tasks only; `--all` now adds the ended ones of the last 7 days instead of listing every project (the server's `GET /tasks` stays). One short row per task: `#29  planning  needs you · 18m  <title>`.
 - `status` is short by default: title, phase, who it waits on and since when, blocked reason, PR, open questions and findings, last 5 activity lines, the human next commands with the number; `--full`, `--cost`, `--all` add details.
 - `answer <task>` with no answers on a terminal asks each open question and finding decision through fzf, then a comment, and sends one answer. Argument answers keep working.
 - **BREAKING** human verbs (`add`, `edit`, `plan`, `build`, `feedback`, `answer`, `approve`, `route`, `close`, `cancel`, `run <task>`) print one or two lines instead of the full task view; `--json` unchanged.

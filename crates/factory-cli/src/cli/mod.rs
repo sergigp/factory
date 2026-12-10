@@ -122,7 +122,7 @@ pub enum Commands {
         /// plan to judge, or blocked.
         #[arg(long)]
         waiting: bool,
-        /// Also the tasks closed or cancelled in the last 3 days.
+        /// Also the tasks closed or cancelled in the last 7 days.
         #[arg(long)]
         all: bool,
         /// The tasks closed or cancelled before the last 7 days, newest first, a

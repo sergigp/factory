@@ -70,7 +70,7 @@ The full task view text (printed by `report` and at the end of `run --follow`) S
 - **THEN** after `  task files:   <task dir>` comes `  attachment:   <task dir>/attachments/01-screenshot.png`
 
 ### Requirement: List text
-`list` SHALL print one row per task: `#<number>` (the slug when the task has no number) padded to the widest, two spaces, the phase padded to the longest shown, two spaces, the waiting label (see "Waiting label") padded to the longest shown, two spaces, then the title (the slug when untitled) cut with `…` to fit the width (see "Width and wrapping"). Without `--all` only open tasks (neither closed nor cancelled) are listed, in text and in JSON; `--all` adds the tasks ended in the last 3 days.
+`list` SHALL print one row per task: `#<number>` (the slug when the task has no number) padded to the widest, two spaces, the phase padded to the longest shown, two spaces, the waiting label (see "Waiting label") padded to the longest shown, two spaces, then the title (the slug when untitled) cut with `…` to fit the width (see "Width and wrapping"). Without `--all` only open tasks (neither closed nor cancelled) are listed, in text and in JSON; `--all` adds the tasks ended in the last 7 days.
 
 #### Scenario: Default rows
 - **WHEN** a project has task 29 "Phone CLI" in planning, blocked since 18 minutes, task 30 "Due dates" in building with an agent started 4 minutes ago, and task 27 "Old work" closed yesterday
