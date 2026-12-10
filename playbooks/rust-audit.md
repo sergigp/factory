@@ -63,7 +63,7 @@ Beyond what every playbook receives:
      anything, do not fabricate a contract comparison: the task goes back to
      planning, and whatever you did would be done again.
    - An earlier round left a finding as `plan-gap`: check whether the plan now closes
-     it. If it does, it is settled (the phase skill marks it fixed) and the audit goes
+     it. If it does, it is settled (the phase prompt marks it fixed) and the audit goes
      on. If it does not, end the audit: it is still a plan gap.
    - A contract written after the code, to match it, proves nothing by comparison.
      If the task's history shows the plan was revised after building, say so in the

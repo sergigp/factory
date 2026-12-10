@@ -388,7 +388,7 @@ pub(super) fn watching(dir: &TestFactoryDir, reviews: Arc<FakePullRequestReposit
 }
 
 /// An agent that reports an outcome and leaves acting on it to the
-/// factory, as the phase skills tell it to.
+/// factory, as the phase prompts tell it to.
 pub(super) fn reports_as_told(
     tasks: Arc<FileTaskRepository>,
     outcome: Outcome,

@@ -1,9 +1,3 @@
----
-name: factory-publish
-description: Publishing phase of a factory task. Follows the project's publishing playbook to push the verified branch and open the pull request with its description, verification report and evidence. Use when a factory task is in `publishing`, or when factory-next sends you here.
-argument-hint: "<task-slug>"
----
-
 # Factory: publishing
 
 **Deliverable:** branch pushed; pull request open with title, description,
@@ -49,7 +43,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
   never present something and stop. What you would ask becomes a question recorded with `factory question add`.
 - **Push only the task's branch.** Never force-push without `--force-with-lease`, never push to the base branch, never merge.
-- **Do not move the task from inside the playbook.** Only the steps of this skill
+- **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
 - **Stay inside the phase.** Do not change the code or the plan, beyond a mechanical fix the playbook allows.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited

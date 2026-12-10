@@ -1,9 +1,3 @@
----
-name: factory-plan
-description: Planning phase of a factory task. Follows the project's planning playbook to turn the task's description into a plan in the task's worktree, in rounds - each round ends with a batch of questions for a human or with the plan. Use when a factory task is in `planning`, or when factory-next sends you here.
-argument-hint: "<task-slug>"
----
-
 # Factory: planning
 
 **Deliverable:** a plan in the task's worktree, committed, complete enough to be built
@@ -84,7 +78,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Planning artifacts only.** Never edit the project's code, and do not start
   implementing once the plan is written.
 - **Commit, do not push.**
-- **Do not move the task from inside the playbook.** Only the steps of this skill
+- **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
 - If the playbook names a slash command you cannot run, read that command's file and
   follow it under these rules. If it names a skill that is not available, do what

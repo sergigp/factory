@@ -24,6 +24,12 @@ To also serve the board as a web page at `/`:
 cargo install --locked --path crates/factory-cli --features web-ui
 ```
 
+To let Claude Code use the CLI for you in any repository, link the `factory` skill:
+
+```bash
+ln -sfn "$PWD/skills/factory" ~/.claude/skills/factory
+```
+
 ## Quick start
 
 ```bash
