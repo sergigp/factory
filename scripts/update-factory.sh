@@ -8,7 +8,7 @@
 #
 # The first time, it also installs and enables the service. Stopping the
 # server stops its agents; their work stays and the scheduler starts them
-# again (see docs/server.md).
+# again.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

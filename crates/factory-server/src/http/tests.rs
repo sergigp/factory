@@ -2003,7 +2003,7 @@ fn it_should_follow_the_last_lines_of_a_log_that_is_over() {
 #[test]
 #[allow(
     clippy::disallowed_methods,
-    reason = "kept on purpose, see docs/quality-assessment.md (Still open)"
+    reason = "the first read shows nowhere a test could poll for it"
 )]
 fn it_should_follow_only_new_lines_with_a_tail_of_zero() {
     let dir = TestFactoryDir::new();
@@ -2794,7 +2794,7 @@ fn it_should_carry_the_recorded_problem_in_a_project_s_task_list() {
 #[test]
 #[allow(
     clippy::disallowed_methods,
-    reason = "kept on purpose, see docs/quality-assessment.md (Still open)"
+    reason = "waits for the absence of an untimed pass"
 )]
 fn it_should_start_a_task_another_process_released_on_the_next_timed_pass() {
     let dir = TestFactoryDir::new();
