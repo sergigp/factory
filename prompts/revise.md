@@ -1,9 +1,3 @@
----
-name: factory-revise
-description: Revise phase of a factory task. Follows the project's revise playbook to answer the comments, conflicts or red CI of the task's pull request in one round. Use when a factory task is in `revise`, or when factory-next sends you here.
-argument-hint: "<task-slug>"
----
-
 # Factory: revise
 
 **Deliverable:** one revise round of the task's pull request: every comment of the
@@ -80,7 +74,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Never merge, approve or dismiss.** Do not merge the pull request, approve it,
   post `/approve`, dismiss a review or resolve a thread: the factory merges, and only
   a person approves.
-- **Do not move the task from inside the playbook.** Only the steps of this skill
+- **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
 - **Stay inside the round.** Do what the round's reasons need, no more. A comment
   that asks for more than this pull request should do is a `follow-up`, not a

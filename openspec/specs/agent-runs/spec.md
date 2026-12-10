@@ -25,9 +25,8 @@ No other phase SHALL have instructions or a playbook.
 ### Requirement: Phase instructions
 The `instructions` query SHALL return a brief naming the task and its worktree, a blank
 line, then, in `revise`, the round's reasons and comments (see `pull-request-review`),
-then the factory's built-in skill for the task's current phase (`factory-plan`,
-`factory-build`, `factory-verify`, `factory-publish` or `factory-revise`) without its
-frontmatter. It SHALL NOT depend on whether the task is blocked and SHALL NOT include the
+then the factory's built-in prompt for the task's current phase (`prompts/plan.md`,
+`build.md`, `verify.md`, `publish.md` or `revise.md`). It SHALL NOT depend on whether the task is blocked and SHALL NOT include the
 playbook's text. The text form SHALL end in exactly one newline.
 
 #### Scenario: Brief

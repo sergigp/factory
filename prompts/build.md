@@ -1,9 +1,3 @@
----
-name: factory-build
-description: Building phase of a factory task. Follows the project's building playbook to implement the approved plan in the task's worktree. Use when a factory task is in `building`, or when factory-next sends you here.
-argument-hint: "<task-slug>"
----
-
 # Factory: building
 
 **Deliverable:** the plan implemented, with tests, committed.
@@ -60,7 +54,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
   never present something and stop. What you would ask becomes a question recorded with `factory question add`.
 - **Commit, do not push, and do not open a pull request.** Publishing does both.
-- **Do not move the task from inside the playbook.** Only the steps of this skill
+- **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
 - **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is
   wrong is a plan gap.

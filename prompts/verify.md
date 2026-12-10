@@ -1,9 +1,3 @@
----
-name: factory-verify
-description: Verification phase of a factory task. Follows the project's verification playbook to audit the implementation with a fresh view, records every finding in the factory, fixes what the playbook allows and sends judgement calls to a human. Use when a factory task is in `verification`, or when factory-next sends you here.
-argument-hint: "<task-slug>"
----
-
 # Factory: verification
 
 **Deliverable:** every finding recorded in the factory with what was done about it;
@@ -91,7 +85,7 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Nobody is present.** Never ask in the conversation, never wait for direction,
   never present something and stop. What you would ask becomes a finding recorded as `needs-decision`.
 - **Commit, do not push.** Work that is not committed fails the gate.
-- **Do not move the task from inside the playbook.** Only the steps of this skill
+- **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
 - **Stay inside the phase.** Never edit the plan. A plan that is wrong is a `plan-gap` finding.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
