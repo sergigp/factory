@@ -15,7 +15,7 @@
 - [x] Attach: `it_should_follow_the_agent_until_its_session_ends`, `it_should_print_when_the_task_moves_while_attached`, `it_should_show_the_last_session_if_no_agent_runs`, `it_should_say_no_agent_has_worked_on_the_task`, `it_should_print_raw_lines_as_json`; supporting `transcript.rs` tests `it_should_read_the_first_line_of_assistant_text`, `it_should_summarise_each_known_tool`, `it_should_summarise_an_unknown_tool_by_its_input`, `it_should_print_only_failed_results`, `it_should_summarise_the_session_end`, `it_should_keep_a_line_that_is_not_json`, `it_should_skip_other_messages`.
 - [x] Relative times in history and log: `it_should_show_history_with_relative_times`, `it_should_show_the_log_with_relative_times`; existing absolute history test kept; supporting `relative_time.rs` tests `it_should_say_minutes_and_hours_ago`, `it_should_say_yesterday`, `it_should_say_days_ago_within_a_week`, `it_should_give_the_date_after_a_week`.
 - [x] Help: `it_should_hide_agent_verbs_from_the_top_level_help`, `it_should_keep_every_verb_summary_short` (short first paragraph per human verb's doc comment, long text after it).
-- [ ] Revised specs (F3, F27, F4 terse run), regression tests expected to pass at once: `it_should_count_a_blocked_span_from_the_last_change`, `it_should_print_the_whole_description_once_with_full`, `it_should_say_a_run_started_in_one_line`.
+- [x] Revised specs (F3, F27, F4 terse run), regression tests expected to pass at once: `it_should_count_a_blocked_span_from_the_last_change`, `it_should_print_the_whole_description_once_with_full`, `it_should_say_a_run_started_in_one_line`.
 
 ## Adapters
 
@@ -28,9 +28,9 @@
 - [x] `exit_codes.rs` `it_should_fail_to_list_archived_with_all_as_a_usage_error` still passes with the new `--all`.
 - [x] `phone_flows.rs` `it_should_list_show_status_and_answer_a_task_by_number`.
 - [x] `phone_flows.rs` `it_should_hide_agent_verbs_from_help`.
-- [ ] `outside_a_repository.rs` `it_should_fail_to_list_with_all_outside_a_repository`.
-- [ ] `exit_codes.rs` `it_should_list_a_named_projects_tasks_with_all`.
-- [ ] `exit_codes.rs` `it_should_fail_to_list_questions_without_a_task_off_a_terminal_as_a_usage_error`.
+- [x] `outside_a_repository.rs` `it_should_fail_to_list_with_all_outside_a_repository`.
+- [x] `exit_codes.rs` `it_should_list_a_named_projects_tasks_with_all`.
+- [x] `exit_codes.rs` `it_should_fail_to_list_questions_without_a_task_off_a_terminal_as_a_usage_error`.
 
 ## Documentation
 
@@ -42,4 +42,4 @@
 - [x] Manual (agent), numbers and list/status/show: start `factory serve --listen 127.0.0.1:<free port>` with `FACTORY_HOME` in a temp dir and a temp git repository initialised with a fake agent command (a script printing stream-json lines); add three tasks, run `factory list`, `factory status 1`, `factory status 1 --all`, `factory show 1 request`, `factory history 1` with stdout piped (width 80); assert the rows, sections, relative times and no escape sequences in the captured output.
 - [x] Manual (agent), fzf on a terminal: with a fake `fzf` script first on `PATH`, run `script -qec "factory status" /dev/null` and `script -qec "factory answer 1" /dev/null` (a task blocked with a question) and assert the task is picked, the answer sent (`factory question list 1 --json`) and the terse line printed; run `factory --json status` under `script` and assert exit 2.
 - [x] Manual (agent), attach: start the task's agent (`factory run 1`) with the fake agent printing tool calls slowly, run `factory attach 1`, assert the header, `Bash: …` lines, a `failed:` line, and the end line naming where the task is; run it again after the session and assert `no agent runs #1 now`. Stop the server and delete the temp `FACTORY_HOME`.
-- [ ] After the revised-spec tests: run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.
+- [x] After the revised-spec tests: run `cargo build`, `scripts/run-tests.sh --lint` and `scripts/run-tests.sh --rust --web-ui --web --e2e`; all pass.

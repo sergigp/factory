@@ -12,17 +12,10 @@ pub fn waiting_label(task: &TaskView, clock: &dyn Clock) -> (String, Option<Tone
             .unwrap_or_else(|| "<1m".to_string())
     };
     match task.waits_on.as_str() {
-        "human" => {
-            let phase_since = task
-                .phase_clock
-                .as_ref()
-                .and_then(|phase| phase.since.as_deref());
-            let at = phase_since.unwrap_or(&task.updated_at);
-            (
-                format!("needs you · {}", since(Some(at))),
-                Some(Tone::NeedsYou),
-            )
-        }
+        "human" => (
+            format!("needs you · {}", since(Some(&task.updated_at))),
+            Some(Tone::NeedsYou),
+        ),
         "agent" if task.agent_running => (
             format!("agent · {}", since(task.agent_started_at.as_deref())),
             Some(Tone::Running),
@@ -46,6 +39,7 @@ mod tests {
     use super::*;
     use factory_core::domain::task::phase::Phase;
     use factory_core::test_support::{clock, task_in};
+    use factory_core::views::phase_clock_view::PhaseClockView;
 
     #[test]
     fn it_should_label_who_a_task_waits_on() {
@@ -73,6 +67,23 @@ mod tests {
                 ("on PR".to_string(), None),
                 ("-".to_string(), None),
             ]
+        );
+    }
+
+    #[test]
+    fn it_should_count_a_blocked_span_from_the_last_change() {
+        let task = TaskView {
+            phase_clock: Some(PhaseClockView {
+                seconds: 0,
+                since: Some("2025-12-30T22:00:00+00:00".to_string()),
+            }),
+            updated_at: "2025-12-31T23:00:00+00:00".to_string(),
+            ..view("human")
+        };
+
+        assert_eq!(
+            waiting_label(&task, clock().as_ref()),
+            ("needs you · 1h".to_string(), Some(Tone::NeedsYou))
         );
     }
 

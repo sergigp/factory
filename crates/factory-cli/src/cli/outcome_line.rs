@@ -94,6 +94,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn it_should_say_a_run_started_in_one_line() {
+        let task = TaskView {
+            phase: "closed".to_string(),
+            waits_on: "nobody".to_string(),
+            ..numbered(task_in(Phase::Review))
+        };
+
+        assert_eq!(
+            outcome_line("agent started", &task, &console()),
+            "#29 agent started · closed · -\n"
+        );
+    }
+
     fn numbered(task: Task) -> TaskView {
         TaskView {
             number: Some(29),

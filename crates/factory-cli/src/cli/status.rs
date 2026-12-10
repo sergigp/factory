@@ -1245,6 +1245,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_print_the_whole_description_once_with_full() {
+        let full = StatusDetail {
+            full: true,
+            cost: false,
+        };
+
+        let shown = text(&report_of(blocked_task(), vec![]), full, &console());
+
+        assert_eq!(
+            (
+                shown.matches("second line").count(),
+                shown.contains("…"),
+                shown.find("next:") < shown.find("description:")
+            ),
+            (1, false, true)
+        );
+    }
+
+    #[test]
     fn it_should_show_cost_per_phase() {
         let session = |phase: &str, seconds: u64, micros: u64| TimelineEntryView::Session {
             at: "2025-12-31T23:00:00+00:00".to_string(),
