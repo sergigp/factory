@@ -73,7 +73,6 @@ impl Picker for FzfPicker {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
     #[test]
@@ -134,11 +133,18 @@ pub mod tests {
         assert_eq!(picked.unwrap(), None);
     }
 
-    /// A directory with an `fzf` script in it, to put on a PATH.
+    /// A directory with an `fzf` in it that runs `script`, to put on a PATH.
+    /// `fzf` links to a checked-in program that runs the `fzf.sh` next to
+    /// it: executing a file just written fails with "Text file busy" when
+    /// another test thread forks while it is still open for writing.
     pub fn fake_fzf(directory: &Path, script: &str) -> PathBuf {
+        std::fs::write(directory.join("fzf.sh"), format!("{script}\n")).unwrap();
         let program = directory.join("fzf");
-        std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fakes/fzf"),
+            &program,
+        )
+        .unwrap();
         program
     }
 
