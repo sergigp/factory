@@ -890,6 +890,12 @@ textarea.input {
 .running-card {
   gap: var(--space-2);
   border-top: 3px solid var(--phase-edge, var(--border));
+  cursor: pointer;
+}
+
+.running-card:hover .card-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .running-card .running-head {
@@ -898,6 +904,20 @@ textarea.input {
   gap: var(--space-2);
   font-size: var(--font-size-s);
   color: var(--text-muted);
+}
+
+.progress-bar {
+  flex: 0 1 96px;
+  height: var(--space-2);
+  overflow: hidden;
+  background: var(--phase-building-ground);
+  border-radius: var(--radius-m);
+}
+
+.progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--phase-building-text);
 }
 
 .running-card .agent-state {

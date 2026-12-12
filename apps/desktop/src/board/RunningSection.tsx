@@ -1,13 +1,14 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import type { SchedulerStatus, Task } from "../api/factory";
 import { useApp } from "../app/app-context";
 import { elapsed, useNow } from "../app/time";
 import { LogBox } from "../ui/LogBox";
 import { PhaseBadge } from "../ui/PhaseBadge";
+import { ProgressBar } from "../ui/ProgressBar";
 import { SectionHeader } from "../ui/SectionHeader";
 import { spentText } from "./cost-text";
 import { LiveTail } from "./LiveTail";
-import { runningProgress } from "./running-progress";
+import { buildProgress, buildProgressText, runningProgress } from "./running-progress";
 import { taskHeading } from "./task-heading";
 import { TaskTitle } from "./TaskTitle";
 import { TextLink } from "../ui/TextLink";
@@ -37,20 +38,29 @@ function RunningCard({ task }: { task: Task }) {
   const running = started && !Number.isNaN(new Date(started).getTime()) ? elapsed(started, now) : undefined;
   const log = task.current_log;
   const spent = spentText(running, task.cost_usd);
+  const progress = buildProgress(task);
   return (
-    <article className="card running-card" style={{ "--phase-edge": `var(--phase-${task.phase}-text)` } as CSSProperties}>
+    <article
+      className="card running-card"
+      style={{ "--phase-edge": `var(--phase-${task.phase}-text)` } as CSSProperties}
+      onClick={(event) => opensTask(event) && app.go({ name: "task", slug: task.slug })}
+    >
       <div className="running-head">
         <PhaseBadge phase={task.phase} />
-        <span>{runningProgress(task)}</span>
+        {progress ? (
+          <>
+            <ProgressBar value={progress.done} max={progress.total} label="Plan progress" />
+            <span>{buildProgressText(progress)}</span>
+          </>
+        ) : (
+          <span>{runningProgress(task)}</span>
+        )}
         <span className="agent-state">agent running</span>
         {spent && <span className="running-spent">{spent}</span>}
       </div>
       <TaskTitle task={task} />
       <LogBox label={`Log of ${taskHeading(task)}`}>{log && <LiveTail key={log} project={app.project} slug={task.slug} log={log} />}</LogBox>
       <div className="card-links">
-        <TextLink onClick={() => app.go({ name: "task", slug: task.slug })}>
-          Open task
-        </TextLink>
         {log && (
           <TextLink onClick={() => app.show({ name: "log", slug: task.slug, log })}>
             Full log
@@ -59,4 +69,10 @@ function RunningCard({ task }: { task: Task }) {
       </div>
     </article>
   );
+}
+
+/** Whether a click on the card opens the task: not from inside a button, link, field or dialog, and not ending a text selection. */
+function opensTask(event: MouseEvent<HTMLElement>): boolean {
+  const control = (event.target as Element).closest("button, a, input, textarea, select, dialog");
+  return !control && (window.getSelection()?.isCollapsed ?? true);
 }

@@ -282,7 +282,7 @@ While any task of the board is in building with an agent running, the app SHALL 
 
 #### Scenario: Agent ticks a task
 - **WHEN** an agent building a task with plan progress 1 of 3 ticks one more checkbox in its `tasks.md`
-- **THEN** within about 5 seconds its Running card reads "plan task 3 of 3", without a reload
+- **THEN** within about 5 seconds its Running card reads "2/3 tasks", without a reload
 
 #### Scenario: Nothing building
 - **WHEN** no agent builds any task
@@ -413,7 +413,7 @@ Every screen SHALL use one look: the Inter font shipped with the app, the colour
 - **THEN** its title is in regular weight and the section's header in bold
 
 ### Requirement: Text links
-Every text link of the board, the task screen and the Archive (pull request links of the task screen and the Archive, "Open task", "Full log", "See what failed", "Review plan", "Earlier activity ▸", "Whole queue", …) SHALL look the same: the link colour, 12px, regular weight, no underline until hovered, the same spacing. A link that cancels or removes something SHALL be in the failure red instead. The board's top bar tabs, its Settings button and its pull request buttons are not text links.
+Every text link of the board, the task screen and the Archive (pull request links of the task screen and the Archive, "Full log", "See what failed", "Review plan", "Earlier activity ▸", "Whole queue", …) SHALL look the same: the link colour, 12px, regular weight, no underline until hovered, the same spacing. A link that cancels or removes something SHALL be in the failure red instead. The board's top bar tabs, its Settings button and its pull request buttons are not text links.
 
 #### Scenario: Danger link
 - **WHEN** the task screen shows "Cancel task"
@@ -424,7 +424,7 @@ Every text link of the board, the task screen and the Archive (pull request link
 - **THEN** it is in the link colour, 12px, regular weight and not underlined, and is underlined while hovered
 
 #### Scenario: Links alike
-- **WHEN** the board shows "Open task" and "Full log" on a Running card, "Earlier activity ▸" under Activity and "Whole queue" in the Queue header
+- **WHEN** the board shows "Full log" on a Running card, "Earlier activity ▸" under Activity and "Whole queue" in the Queue header
 - **THEN** each has the same colour, size, weight and underline
 
 ### Requirement: Design tokens only

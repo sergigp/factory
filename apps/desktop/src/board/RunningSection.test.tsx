@@ -19,10 +19,21 @@ it("should show a running task's progress, time and title", async () => {
 
   const card = screen.getByRole("article");
   expect(within(card).getByText("Building")).toBeInTheDocument();
-  expect(within(card).getByText("plan task 6 of 10")).toBeInTheDocument();
+  const bar = within(card).getByRole("progressbar", { name: "Plan progress" });
+  expect([bar.getAttribute("aria-valuenow"), bar.getAttribute("aria-valuemax")]).toEqual(["5", "10"]);
+  expect(within(card).getByText("5/10 tasks")).toBeInTheDocument();
+  expect(within(card).queryByText(/plan task/)).toBeNull();
   expect(within(card).getByText("agent running")).toBeInTheDocument();
   expect(within(card).getByText("21 m")).toBeInTheDocument();
   expect(within(card).getByRole("button", { name: titled(JSON_FLAG) })).toBeInTheDocument();
+});
+
+it("should show an empty bar before the first plan task is done", async () => {
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask({ plan_progress: { done: 0, total: 4 } })]} scheduler={SCHEDULER} />);
+
+  expect(screen.getByRole("progressbar", { name: "Plan progress" })).toHaveAttribute("aria-valuenow", "0");
+  expect(screen.getByText("0/4 tasks")).toBeInTheDocument();
 });
 
 it("should show the round of a task without plan progress", async () => {
@@ -30,6 +41,15 @@ it("should show the round of a task without plan progress", async () => {
   renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: undefined, failed_gates: 0 })]} scheduler={SCHEDULER} />);
 
   expect(screen.getByText("round 1")).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("should show the round of a building task without plan progress", async () => {
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask({ plan_progress: undefined, failed_gates: 2 })]} scheduler={SCHEDULER} />);
+
+  expect(screen.getByText("round 3")).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
 it("should say how many agent slots are busy", async () => {
@@ -97,15 +117,57 @@ it("should open the full log", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Full log" }));
 
   expect(asked.dialogs).toEqual([{ name: "log", slug: task.slug, log: task.current_log }]);
+  expect(asked.routes).toEqual([]);
 });
 
-it("should open the task from its card", async () => {
+it("should open the task from anywhere on its card", async () => {
   seedRunning();
-  const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask({ plan_progress: { done: 5, total: 10 } })]} scheduler={SCHEDULER} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Open task" }));
+  await userEvent.click(screen.getByText("5/10 tasks"));
+  await userEvent.click(await screen.findByText("Building: reading the plan."));
+  await userEvent.click(screen.getByRole("button", { name: titled(JSON_FLAG) }));
+
+  const route = { name: "task", slug: "export-list-as-json" };
+  expect(asked.routes).toEqual([route, route, route]);
+});
+
+it("should open the task from its card while the title is being named", async () => {
+  seedRunning();
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask({ title_pending: true, title: undefined })]} scheduler={SCHEDULER} />);
+
+  await userEvent.click(screen.getByText("Naming the task…"));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "export-list-as-json" }]);
+});
+
+it("should not show an open task link", async () => {
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+
+  expect(within(screen.getByRole("article")).queryByRole("button", { name: "Open task" })).toBeNull();
+});
+
+it("should skip opening the task if the click ends a text selection", async () => {
+  seedRunning();
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+  const line = await screen.findByText("Building: reading the plan.");
+
+  await userEvent.pointer([{ keys: "[MouseLeft>]", target: line, offset: 0 }, { offset: 8 }, { keys: "[/MouseLeft]" }]);
+
+  expect([window.getSelection()?.toString(), asked.routes]).toEqual(["Building", []]);
+});
+
+it("should skip opening the task from an opened image", async () => {
+  seedRunning();
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask({ attachment_names: ["shot.png"] })]} scheduler={SCHEDULER} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open shot.png" }));
+  const dialog = screen.getByRole("dialog", { name: "shot.png" });
+  await userEvent.click(within(dialog).getByRole("img", { name: "shot.png" }));
+
+  expect(dialog).toBeInTheDocument();
+  expect(asked.routes).toEqual([]);
 });
 
 it("should show nothing while no agent runs", () => {

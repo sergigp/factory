@@ -13,7 +13,8 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
 
   // The card shows how far the build has got, once the agent ticked a task.
   const running = page.getByRole('region', { name: 'Running' })
-  await expect(running.getByText('plan task 2 of 3')).toBeVisible()
+  await expect(running.getByText('1/3 tasks')).toBeVisible()
+  await expect(running.getByRole('progressbar', { name: 'Plan progress' })).toBeVisible()
 
   // The card names the agent at work; the sidebar shows the Claude usage it printed, both windows.
   await expect(running.getByText('agent running')).toBeVisible()
@@ -26,7 +27,7 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   await expect(page.getByRole('banner')).not.toContainText('Claude usage')
 
   // The task's documents list the plan as proposal, design, then the task list with its progress.
-  await running.getByRole('button', { name: 'Add due dates' }).click()
+  await running.getByText('1/3 tasks').click()
   const documents = page.getByRole('navigation', { name: 'Documents' })
   await expect(documents.getByRole('button', { name: /^(Proposal|Design|Tasks)/ })).toHaveText(['Proposal', 'Design', /^Tasks\s*1 of 3$/])
 
@@ -34,5 +35,5 @@ test('the board and the task follow a build as it ticks its tasks', async ({ pag
   factory.release('building')
   await expect.poll(() => factory.status('add-due-dates').phase).not.toBe('building')
   await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: /^Board/ }).click()
-  await expect(page.getByText(/^plan task /)).toHaveCount(0)
+  await expect(page.getByText(/^\d+\/\d+ tasks$/)).toHaveCount(0)
 })
