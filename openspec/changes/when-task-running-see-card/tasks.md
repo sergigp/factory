@@ -13,6 +13,6 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all green.
-- [ ] Progress bar in a real browser: start `npm run dev:fake` on a free port as the repository's CLAUDE.md says, open the board with the Playwright MCP browser, and assert the building Running card shows a filled "Plan progress" bar whose fill width matches done/total, with "<done>/<total> tasks" in the head, and a planning card (if seeded) shows "round N" with no bar; take a screenshot. Stop the server by port.
-- [ ] Whole-card click in a real browser: on the same server, assert the card's computed cursor is `pointer`, click an empty spot of the card (its padding) and a live tail line, each opening the task screen; back on the board, click "Full log" and assert only the log dialog opens. Stop the server by port.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all green.
+- [x] Progress bar in a real browser: start `npm run dev:fake` on a free port as the repository's CLAUDE.md says, open the board with the Playwright MCP browser, and assert the building Running card shows a filled "Plan progress" bar whose fill width matches done/total, with "<done>/<total> tasks" in the head, and a planning card (if seeded) shows "round N" with no bar; take a screenshot. Stop the server by port.
+- [x] Whole-card click in a real browser: on the same server, assert the card's computed cursor is `pointer`, click an empty spot of the card (its padding) and a live tail line, each opening the task screen; back on the board, click "Full log" and assert only the log dialog opens. Stop the server by port.
