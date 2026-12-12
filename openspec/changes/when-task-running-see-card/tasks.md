@@ -9,7 +9,7 @@
 
 ## End to end
 
-- [ ] Update `e2e-tests/tests/build-progress.spec.js`: "1/3 tasks" with the "Plan progress" progressbar, open the task by clicking the card's "1/3 tasks", and no `/^\d+\/\d+ tasks$/` text after release.
+- [x] Update `e2e-tests/tests/build-progress.spec.js`: "1/3 tasks" with the "Plan progress" progressbar, open the task by clicking the card's "1/3 tasks", and no `/^\d+\/\d+ tasks$/` text after release.
 
 ## Verification
 
