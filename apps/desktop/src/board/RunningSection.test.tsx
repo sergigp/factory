@@ -19,10 +19,21 @@ it("should show a running task's progress, time and title", async () => {
 
   const card = screen.getByRole("article");
   expect(within(card).getByText("Building")).toBeInTheDocument();
-  expect(within(card).getByText("plan task 6 of 10")).toBeInTheDocument();
+  const bar = within(card).getByRole("progressbar", { name: "Plan progress" });
+  expect([bar.getAttribute("aria-valuenow"), bar.getAttribute("aria-valuemax")]).toEqual(["5", "10"]);
+  expect(within(card).getByText("5/10 tasks")).toBeInTheDocument();
+  expect(within(card).queryByText(/plan task/)).toBeNull();
   expect(within(card).getByText("agent running")).toBeInTheDocument();
   expect(within(card).getByText("21 m")).toBeInTheDocument();
   expect(within(card).getByRole("button", { name: titled(JSON_FLAG) })).toBeInTheDocument();
+});
+
+it("should show an empty bar before the first plan task is done", async () => {
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask({ plan_progress: { done: 0, total: 4 } })]} scheduler={SCHEDULER} />);
+
+  expect(screen.getByRole("progressbar", { name: "Plan progress" })).toHaveAttribute("aria-valuenow", "0");
+  expect(screen.getByText("0/4 tasks")).toBeInTheDocument();
 });
 
 it("should show the round of a task without plan progress", async () => {
@@ -30,6 +41,15 @@ it("should show the round of a task without plan progress", async () => {
   renderInApp(<RunningSection tasks={[await runningTask({ phase: "planning", plan_progress: undefined, failed_gates: 0 })]} scheduler={SCHEDULER} />);
 
   expect(screen.getByText("round 1")).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("should show the round of a building task without plan progress", async () => {
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask({ plan_progress: undefined, failed_gates: 2 })]} scheduler={SCHEDULER} />);
+
+  expect(screen.getByText("round 3")).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
 it("should say how many agent slots are busy", async () => {

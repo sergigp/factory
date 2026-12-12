@@ -4,10 +4,11 @@ import { useApp } from "../app/app-context";
 import { elapsed, useNow } from "../app/time";
 import { LogBox } from "../ui/LogBox";
 import { PhaseBadge } from "../ui/PhaseBadge";
+import { ProgressBar } from "../ui/ProgressBar";
 import { SectionHeader } from "../ui/SectionHeader";
 import { spentText } from "./cost-text";
 import { LiveTail } from "./LiveTail";
-import { runningProgress } from "./running-progress";
+import { buildProgress, buildProgressText, runningProgress } from "./running-progress";
 import { taskHeading } from "./task-heading";
 import { TaskTitle } from "./TaskTitle";
 import { TextLink } from "../ui/TextLink";
@@ -37,11 +38,19 @@ function RunningCard({ task }: { task: Task }) {
   const running = started && !Number.isNaN(new Date(started).getTime()) ? elapsed(started, now) : undefined;
   const log = task.current_log;
   const spent = spentText(running, task.cost_usd);
+  const progress = buildProgress(task);
   return (
     <article className="card running-card" style={{ "--phase-edge": `var(--phase-${task.phase}-text)` } as CSSProperties}>
       <div className="running-head">
         <PhaseBadge phase={task.phase} />
-        <span>{runningProgress(task)}</span>
+        {progress ? (
+          <>
+            <ProgressBar value={progress.done} max={progress.total} label="Plan progress" />
+            <span>{buildProgressText(progress)}</span>
+          </>
+        ) : (
+          <span>{runningProgress(task)}</span>
+        )}
         <span className="agent-state">agent running</span>
         {spent && <span className="running-spent">{spent}</span>}
       </div>
