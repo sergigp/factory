@@ -5,7 +5,7 @@
 ## Behaviour
 
 - [x] A building card shows its progress as a bar and a task count: `buildProgress`, `buildProgressText`, `ProgressBar` and the card head; `.progress-bar` styles in `App.css` (tokens only). Tests: `should show a running task's progress, time and title`, `should show an empty bar before the first plan task is done`, `should show the round of a task without plan progress`, `should show the round of a building task without plan progress`; logic tests `should give the plan progress only while building`, `should write the task count`.
-- [ ] The whole card opens the task and "Open task" is gone: article `onClick` with `opensTask`, `.running-card` cursor and title underline on hover in `App.css`. Tests: `should open the task from anywhere on its card`, `should open the task from its card while the title is being named`, `should not show an open task link`, `should open the full log`, `should skip opening the task if the click ends a text selection`, `should skip opening the task from an opened image`.
+- [x] The whole card opens the task and "Open task" is gone: article `onClick` with `opensTask`, `.running-card` cursor and title underline on hover in `App.css`. Tests: `should open the task from anywhere on its card`, `should open the task from its card while the title is being named`, `should not show an open task link`, `should open the full log`, `should skip opening the task if the click ends a text selection`, `should skip opening the task from an opened image`.
 
 ## End to end
 

@@ -117,15 +117,57 @@ it("should open the full log", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Full log" }));
 
   expect(asked.dialogs).toEqual([{ name: "log", slug: task.slug, log: task.current_log }]);
+  expect(asked.routes).toEqual([]);
 });
 
-it("should open the task from its card", async () => {
+it("should open the task from anywhere on its card", async () => {
   seedRunning();
-  const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask({ plan_progress: { done: 5, total: 10 } })]} scheduler={SCHEDULER} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Open task" }));
+  await userEvent.click(screen.getByText("5/10 tasks"));
+  await userEvent.click(await screen.findByText("Building: reading the plan."));
+  await userEvent.click(screen.getByRole("button", { name: titled(JSON_FLAG) }));
+
+  const route = { name: "task", slug: "export-list-as-json" };
+  expect(asked.routes).toEqual([route, route, route]);
+});
+
+it("should open the task from its card while the title is being named", async () => {
+  seedRunning();
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask({ title_pending: true, title: undefined })]} scheduler={SCHEDULER} />);
+
+  await userEvent.click(screen.getByText("Naming the task…"));
 
   expect(asked.routes).toEqual([{ name: "task", slug: "export-list-as-json" }]);
+});
+
+it("should not show an open task link", async () => {
+  seedRunning();
+  renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+
+  expect(within(screen.getByRole("article")).queryByRole("button", { name: "Open task" })).toBeNull();
+});
+
+it("should skip opening the task if the click ends a text selection", async () => {
+  seedRunning();
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask()]} scheduler={SCHEDULER} />);
+  const line = await screen.findByText("Building: reading the plan.");
+
+  await userEvent.pointer([{ keys: "[MouseLeft>]", target: line, offset: 0 }, { offset: 8 }, { keys: "[/MouseLeft]" }]);
+
+  expect([window.getSelection()?.toString(), asked.routes]).toEqual(["Building", []]);
+});
+
+it("should skip opening the task from an opened image", async () => {
+  seedRunning();
+  const { asked } = renderInApp(<RunningSection tasks={[await runningTask({ attachment_names: ["shot.png"] })]} scheduler={SCHEDULER} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Open shot.png" }));
+  const dialog = screen.getByRole("dialog", { name: "shot.png" });
+  await userEvent.click(within(dialog).getByRole("img", { name: "shot.png" }));
+
+  expect(dialog).toBeInTheDocument();
+  expect(asked.routes).toEqual([]);
 });
 
 it("should show nothing while no agent runs", () => {
