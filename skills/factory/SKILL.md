@@ -55,11 +55,38 @@ before that. `waits_on` says whose move it is: `human`, `agent`, `pull-request` 
 
 `next_steps` in `status` lists the only commands legal now. Prefer it to guessing.
 
+## Writing a task
+
+The description is the planner's brief. Planning runs unattended: it reads the code and
+specs itself and asks a human what it cannot settle. Give it what only the conversation
+knows; leave the how to it.
+
+Include:
+- **Outcome**: what changes for the user or the system, in product terms. One task, one
+  outcome; split otherwise.
+- **Why**: the problem or motivation. It lets the planner judge trade-offs.
+- **Decisions already made**: choices settled in the conversation, with the reason, so
+  they are not asked again. Mark hard constraints as such.
+- **Out of scope**: what was discussed and rejected or deferred.
+- **Done when**: observable behaviour that proves it works, not tests or files.
+- **Open points**: what was knowingly left undecided, so the planner asks instead of
+  guessing.
+- **Pointers** (optional): files, specs, PRs or earlier tasks that came up, as hints,
+  not instructions.
+
+Leave out:
+- Implementation steps, file-by-file changes, function names. The plan owns them.
+- Project conventions. The playbook and `CLAUDE.md` already apply.
+- Conversation history. Keep conclusions, not how they were reached.
+
+Write it in Markdown, a few short sections, usually under ~30 lines. Show the draft and
+the slug to the user before `factory add`; they edit or approve it.
+
 ## Acting
 
 | Situation | Command |
 |---|---|
-| Capture a task | `factory add "<what, in the user's words>" [--slug s] [--image p]` |
+| Capture a task | `factory add "<description>" [--slug s] [--image p]`, the description written as in [Writing a task](#writing-a-task) and approved by the user |
 | Reword a backlog task | `factory edit <task> "<description>"` |
 | Start planning | `factory plan <task>` (confirm with the user first) |
 | Blocked on questions | Show each open question with its why, options and recommendation, then `factory answer <task> Q1=b Q2="<their words>" ["<comment>"]`. A letter picks an option; any other value is their own answer. Answer every open question in one call. |
