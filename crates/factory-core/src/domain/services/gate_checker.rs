@@ -38,6 +38,9 @@ struct CommandChecks {
     ran_on: Option<String>,
 }
 
+/// The checks of one phase's gate, before the questions and the commands.
+type PhaseChecks = fn(&GateChecker, &Task, &FactoryConfig) -> Result<Vec<GateCheck>, TaskError>;
+
 #[derive(Clone)]
 pub struct GateChecker {
     configs: Arc<dyn ConfigRepository>,
@@ -90,16 +93,18 @@ pub trait GateCheckerApi: Send + Sync {
 
 impl GateCheckerApi for GateChecker {
     fn check(&self, task: &Task) -> Result<GateReport, TaskError> {
-        let checks = match task.phase {
-            Phase::Planning => self.declared_checks(task)?,
-            Phase::Building => self.building_checks(task)?,
-            Phase::Verification => self.verification_checks(task)?,
-            Phase::Publishing => self.publishing_checks(task)?,
-            Phase::Revise => self.revise_checks(task)?,
+        let phase_checks: PhaseChecks = match task.phase {
+            Phase::Planning => Self::run_declared,
+            Phase::Building => Self::building_checks,
+            Phase::Verification => Self::verification_checks,
+            Phase::Publishing => Self::publishing_checks,
+            Phase::Revise => Self::revise_checks,
             _ => return Ok(GateReport::new(vec![])),
         };
+        let config = self.find_config()?;
+        let checks = phase_checks(self, task, &config)?;
         let answered = self.questions_answered(&task.slug)?;
-        let commands = self.command_checks(task)?;
+        let commands = self.command_checks(task, &config)?;
         let report = GateReport::new([vec![answered], checks, commands.checks].concat());
         self.record_green(task, &report, commands.ran_on)?;
         Ok(report)
@@ -111,40 +116,45 @@ impl GateChecker {
         self.configs.find()?.ok_or(TaskError::NotInitialised)
     }
 
-    /// What a plan must satisfy is the project's to say: the factory knows
-    /// no plan format, so planning's gate is only the declared checks.
-    fn declared_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
-        let config = self.find_config()?;
-        self.run_declared(task, &config)
+    fn building_checks(
+        &self,
+        task: &Task,
+        config: &FactoryConfig,
+    ) -> Result<Vec<GateCheck>, TaskError> {
+        let committed = self.work_committed(&task.slug, config)?;
+        Ok([vec![committed], self.run_declared(task, config)?].concat())
     }
 
-    fn building_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
-        let config = self.find_config()?;
-        let committed = self.work_committed(&task.slug, &config)?;
-        Ok([vec![committed], self.run_declared(task, &config)?].concat())
-    }
-
-    fn verification_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
-        let config = self.find_config()?;
-        let committed = self.work_committed(&task.slug, &config)?;
+    fn verification_checks(
+        &self,
+        task: &Task,
+        config: &FactoryConfig,
+    ) -> Result<Vec<GateCheck>, TaskError> {
+        let committed = self.work_committed(&task.slug, config)?;
         let settled = self.findings_settled(&task.slug)?;
-        Ok([vec![committed, settled], self.run_declared(task, &config)?].concat())
+        Ok([vec![committed, settled], self.run_declared(task, config)?].concat())
     }
 
-    fn publishing_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
-        let config = self.find_config()?;
+    fn publishing_checks(
+        &self,
+        task: &Task,
+        config: &FactoryConfig,
+    ) -> Result<Vec<GateCheck>, TaskError> {
         let open = self.pull_request_open(&task.slug)?;
-        Ok([vec![open], self.run_declared(task, &config)?].concat())
+        Ok([vec![open], self.run_declared(task, config)?].concat())
     }
 
-    fn revise_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
-        let config = self.find_config()?;
-        let pushed = self.work_pushed(&task.slug, &config)?;
+    fn revise_checks(
+        &self,
+        task: &Task,
+        config: &FactoryConfig,
+    ) -> Result<Vec<GateCheck>, TaskError> {
+        let pushed = self.work_pushed(&task.slug, config)?;
         let answered = self.comments_answered(task)?;
         let settled = self.findings_settled(&task.slug)?;
         Ok([
             vec![pushed, answered, settled],
-            self.run_declared(task, &config)?,
+            self.run_declared(task, config)?,
         ]
         .concat())
     }
@@ -271,7 +281,8 @@ impl GateChecker {
     }
 
     /// Runs the checks the project declared for the task's phase, in the
-    /// task's worktree.
+    /// task's worktree. What a plan must satisfy is the project's to say:
+    /// the factory knows no plan format, so planning's gate is only these.
     fn run_declared(
         &self,
         task: &Task,
@@ -282,8 +293,11 @@ impl GateChecker {
 
     /// The build, the tests and the lint of the phase, not run again on
     /// the commit they last passed on.
-    fn command_checks(&self, task: &Task) -> Result<CommandChecks, TaskError> {
-        let config = self.find_config()?;
+    fn command_checks(
+        &self,
+        task: &Task,
+        config: &FactoryConfig,
+    ) -> Result<CommandChecks, TaskError> {
         let commands = config.command_checks_for(task.phase, &task.slug);
         if commands.is_empty() {
             return Ok(CommandChecks::default());
@@ -291,18 +305,20 @@ impl GateChecker {
         let worktree = Worktree::for_task(&task.slug, &config.base_branch);
         let state = self.worktrees.find(&worktree)?;
         let green = self.green_gates.find(&task.slug)?;
-        match green.filter(|green| state.as_ref().is_some_and(|state| green.covers(state))) {
-            Some(green) => Ok(CommandChecks {
+        if let Some(green) =
+            green.filter(|green| state.as_ref().is_some_and(|now| green.covers(now)))
+        {
+            return Ok(CommandChecks {
                 checks: skipped(&commands, &green),
                 ran_on: None,
-            }),
-            None => Ok(CommandChecks {
-                checks: self.run_in_a_slot(task, &commands)?,
-                ran_on: state
-                    .filter(WorktreeState::is_clean)
-                    .map(|state| state.head),
-            }),
+            });
         }
+        Ok(CommandChecks {
+            checks: self.run_in_a_slot(task, &commands)?,
+            ran_on: state
+                .filter(WorktreeState::is_clean)
+                .map(|clean| clean.head),
+        })
     }
 
     fn run_in_a_slot(&self, task: &Task, checks: &[Check]) -> Result<Vec<GateCheck>, TaskError> {

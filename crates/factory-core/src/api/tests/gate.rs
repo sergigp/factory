@@ -342,12 +342,6 @@ fn it_should_record_no_green_gate_for_a_gate_without_commands() {
     assert_eq!(green(&dir), None);
 }
 
-fn green(dir: &TestFactoryDir) -> Option<GreenGate> {
-    FileGreenGateRepository::new(dir.paths())
-        .find(&slug())
-        .unwrap()
-}
-
 #[test]
 fn it_should_wait_for_a_slot_before_running_the_commands() {
     let dir = TestFactoryDir::new();
@@ -386,6 +380,12 @@ fn it_should_not_wait_for_a_slot_if_the_commands_are_skipped() {
 }
 
 /// The machine's only slot, held by another task.
+fn green(dir: &TestFactoryDir) -> Option<GreenGate> {
+    FileGreenGateRepository::new(dir.paths())
+        .find(&slug())
+        .unwrap()
+}
+
 fn held_slot(dir: &TestFactoryDir) -> HeavySlotGuard {
     HeavySlots::new(dir.paths(), dir.home(), 1)
         .acquire(&TaskSlug::new("other-task").unwrap())

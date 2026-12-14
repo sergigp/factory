@@ -472,13 +472,6 @@ fn it_should_show_no_kept_branch_for_a_closed_task() {
     );
 }
 
-/// Why a task in planning has no playbook in a project with none.
-const NO_PLANNING_PLAYBOOK: &str =
-    "no playbook declared for planning; set `playbook` under [planning] in the config";
-
-/// Why an agent sent a task back to planning.
-const GAP: &str = "the plan never says how dates are stored";
-
 #[test]
 fn it_should_show_the_last_green_gate_in_the_status() {
     let with_gate = TestFactoryDir::new();
@@ -517,3 +510,10 @@ fn it_should_show_the_last_green_gate_in_the_status() {
         ]
     );
 }
+
+/// Why a task in planning has no playbook in a project with none.
+const NO_PLANNING_PLAYBOOK: &str =
+    "no playbook declared for planning; set `playbook` under [planning] in the config";
+
+/// Why an agent sent a task back to planning.
+const GAP: &str = "the plan never says how dates are stored";
