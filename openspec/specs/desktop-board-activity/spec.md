@@ -46,7 +46,7 @@ The Activity column SHALL be read when the board opens and again whenever the fa
 ### Requirement: What an activity row says
 A row SHALL say what happened as a short, natural sentence, never a note, a message, a count or a duration: the task screen has them. A phase named in a row SHALL be shown as its phase badge, where it falls in the sentence; a row SHALL name a phase only where the sentence needs it, and SHALL start with a phase only when it is a phase move.
 
-A history entry whose `from` differs from its `to` SHALL be a phase move: the two phases as phase badges, "<From> → <To>", followed by a short grey note when its event says one: "merged" for `merged` and `merged outside`; "merge failed" for `merge failed`; "by you" for `approved`, `started`, `feedback`, `closed` and `cancelled`; "waits for you" for a `done` move to ready to build; "queued" for a `done` move to building, verification or publishing; no note otherwise.
+A history entry whose `from` differs from its `to` SHALL be a phase move: the two phases as phase badges, "<From> → <To>", followed by a short grey note when its event says one: "merged" for `merged` and `merged outside`; "merge failed" for `merge failed`; "by you" for `approved`, `started`, `feedback`, `closed` and `cancelled`; "auto build" for `auto build`; "waits for you" for a `done` move to ready to build; "queued" for a `done` move to building, verification or publishing; no note otherwise.
 
 Every other entry SHALL read, `[Phase]` being its phase (a history entry's `from`) as a badge:
 - an agent session: "Agent started [Phase]"; a gate: "Checks passed on [Phase]" or "Checks failed on [Phase]"; a failed run: "Couldn't run [Phase]";
@@ -73,6 +73,10 @@ The words SHALL be in amber for what left the task waiting on the human (`needs-
 #### Scenario: Plan waits for you
 - **WHEN** an entry is a `done` history entry from planning to ready to build
 - **THEN** its row shows a "Planning" badge, "→", a "Ready to build" badge and the note "waits for you"
+
+#### Scenario: Auto build
+- **WHEN** an entry is an `auto build` history entry from planning to building
+- **THEN** its row shows a "Planning" badge, "→", a "Building" badge and the note "auto build"
 
 #### Scenario: Move without a note
 - **WHEN** an entry is a `revise` history entry from review to revise
