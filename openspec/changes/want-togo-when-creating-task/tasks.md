@@ -20,7 +20,7 @@
 
 ## Documentation
 
-- [ ] Document `factory add --auto-build` in `README.md` and `skills/factory/SKILL.md` where `factory add` is described: one line saying the plan goes to building without approval.
+- [x] Document `factory add --auto-build` in `README.md` and `skills/factory/SKILL.md` where `factory add` is described: one line saying the plan goes to building without approval.
 
 ## Verification
 
