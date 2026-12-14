@@ -1,4 +1,5 @@
 use crate::api::query::Query;
+use crate::domain::gate::green_gate::GreenGate;
 use crate::domain::review_comment::comment_author::CommentAuthor;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::phase::Phase;
@@ -7,8 +8,11 @@ use crate::domain::task::task::Task;
 use crate::infrastructure::repositories::file_comment_repository::{
     CommentRepository, FileCommentRepository,
 };
+use crate::infrastructure::repositories::file_green_gate_repository::{
+    FileGreenGateRepository, GreenGateRepository,
+};
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
-use crate::test_support::{slug, task_in, task_repository};
+use crate::test_support::{now, slug, task_in, task_repository};
 use crate::views::instructions_view::InstructionsView;
 
 use super::support::*;
@@ -175,6 +179,85 @@ fn it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions() 
 fn instructions_of(phase: Phase) -> String {
     let dir = TestFactoryDir::new();
     task_repository(&dir, &[task_in(phase)]);
+    api(&dir)
+        .query(&here(&dir), Query::Instructions { task: task() })
+        .and_then(InstructionsView::try_from)
+        .map(|view| view.instructions)
+        .unwrap()
+}
+
+#[test]
+fn it_should_name_the_green_gate_in_the_verification_brief() {
+    let brief = brief_of(Phase::Verification, true);
+
+    assert_eq!(
+        brief,
+        "Task: add-due-dates\nWorktree: /worktrees/add-due-dates\nGreen gate: 3f2a1c0d9e8f (building)"
+    );
+}
+
+#[test]
+fn it_should_leave_the_brief_alone_without_a_green_gate() {
+    let brief = brief_of(Phase::Verification, false);
+
+    assert_eq!(
+        brief,
+        "Task: add-due-dates\nWorktree: /worktrees/add-due-dates\n"
+    );
+}
+
+#[test]
+fn it_should_name_no_green_gate_outside_verification() {
+    let brief = brief_of(Phase::Building, true);
+
+    assert_eq!(
+        brief,
+        "Task: add-due-dates\nWorktree: /worktrees/add-due-dates\n"
+    );
+}
+
+#[test]
+fn it_should_tell_the_verification_agent_to_run_heavy_commands_through_factory_heavy() {
+    let instructions = instructions_of(Phase::Verification);
+
+    assert!(
+        instructions.contains("factory heavy <task> -- <command>"),
+        "{instructions}"
+    );
+}
+
+/// The lines of the brief from the task's to the blank line before the
+/// prompt.
+fn brief_of(phase: Phase, green: bool) -> String {
+    let instructions = instructions_in_worktree(phase, green);
+    let from_task = &instructions[instructions.find("Task: ").expect("a task line")..];
+    let end = from_task.find("\n\n").expect("a blank line");
+    let lines = &from_task[..end];
+    match lines.contains("Green gate") {
+        true => lines.to_string(),
+        false => format!("{lines}\n"),
+    }
+}
+
+fn instructions_in_worktree(phase: Phase, green: bool) -> String {
+    let dir = TestFactoryDir::new();
+    let stored = Task {
+        worktree_path: Some("/worktrees/add-due-dates".to_string()),
+        ..task_in(phase)
+    };
+    task_repository(&dir, &[stored]);
+    if green {
+        FileGreenGateRepository::new(dir.paths())
+            .save(
+                &slug(),
+                &GreenGate {
+                    commit: "3f2a1c0d9e8f".to_string(),
+                    phase: Phase::Building,
+                    at: now(),
+                },
+            )
+            .unwrap();
+    }
     api(&dir)
         .query(&here(&dir), Query::Instructions { task: task() })
         .and_then(InstructionsView::try_from)

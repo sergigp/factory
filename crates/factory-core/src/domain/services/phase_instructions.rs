@@ -51,11 +51,25 @@ impl PhaseInstructionsApi for PhaseInstructions {
             Phase::Revise => self.round(&task)?,
             _ => String::new(),
         };
-        Ok(format!("{}\n{round}{prompt}", brief(&task)))
+        let green = self.green_gate_line(&task)?;
+        Ok(format!("{}{green}\n{round}{prompt}", brief(&task)))
     }
 }
 
 impl PhaseInstructions {
+    /// In verification, the commit the suites already passed on, so the
+    /// agent need not run them again.
+    fn green_gate_line(&self, task: &Task) -> Result<String, TaskError> {
+        if task.phase != Phase::Verification {
+            return Ok(String::new());
+        }
+        Ok(self
+            .green_gates
+            .find(&task.slug)?
+            .map(|green| format!("Green gate: {} ({})\n", green.commit, green.phase))
+            .unwrap_or_default())
+    }
+
     /// The revise round's number and reasons, then each comment handed to
     /// it, each followed by a blank line.
     fn round(&self, task: &Task) -> Result<String, TaskError> {

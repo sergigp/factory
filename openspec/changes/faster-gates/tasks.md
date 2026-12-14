@@ -9,7 +9,7 @@
 - [x] Gates wait for a heavy-work slot: `it_should_wait_for_a_slot_before_running_the_commands`, `it_should_not_wait_for_a_slot_if_the_commands_are_skipped`.
 - [x] Status shows the green gate and the wait: `it_should_show_the_last_green_gate_in_the_status`, `it_should_say_a_task_waits_for_a_heavy_work_slot`.
 - [x] `factory heavy`: `it_should_run_the_command_holding_a_slot`, `it_should_exit_with_the_status_of_the_command`, `it_should_wait_for_a_slot_held_by_another_task`, `it_should_fail_to_run_if_the_task_is_missing`; `serve` and the in-process CLI build their `MachineWiring` with `heavy_slots` from `server.toml`.
-- [ ] Verification brief: `it_should_name_the_green_gate_in_the_verification_brief`, `it_should_leave_the_brief_alone_without_a_green_gate`, `it_should_name_no_green_gate_outside_verification`, `it_should_tell_the_verification_agent_to_run_heavy_commands_through_factory_heavy` (edit `prompts/verify.md`: what the green gate line means, and run mutation testing and other long CPU-heavy commands through `factory heavy <task> -- <command>`).
+- [x] Verification brief: `it_should_name_the_green_gate_in_the_verification_brief`, `it_should_leave_the_brief_alone_without_a_green_gate`, `it_should_name_no_green_gate_outside_verification`, `it_should_tell_the_verification_agent_to_run_heavy_commands_through_factory_heavy` (edit `prompts/verify.md`: what the green gate line means, and run mutation testing and other long CPU-heavy commands through `factory heavy <task> -- <command>`).
 - [ ] `heavy_slots` in `server.toml`: `it_should_have_one_heavy_slot_by_default`, `it_should_have_as_many_heavy_slots_as_the_file_says`, `it_should_fail_to_read_zero_heavy_slots`.
 
 ## Adapters
