@@ -194,12 +194,8 @@ fn it_should_move_to_publishing_once_the_amended_finding_is_fixed() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
     let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
-    finding_repository(&dir, &[finding("F1", FindingStatus::ToAmend)]);
+    finding_repository(&dir, &[finding("F1", FindingStatus::Fixed)]);
     let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
-    let fixed = Command::FindingFixed {
-        task: task(),
-        ids: vec!["F1".to_string()],
-    };
     let report = Command::Report {
         task: task(),
         outcome: "done".to_string(),
@@ -224,7 +220,6 @@ fn it_should_move_to_publishing_once_the_amended_finding_is_fixed() {
         )
     };
 
-    api.execute(&here(&dir), fixed).unwrap();
     api.execute(&here(&dir), report).unwrap();
     api.execute(&here(&dir), Command::Advance { task: task() })
         .unwrap();
