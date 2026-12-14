@@ -15,10 +15,13 @@ use crate::domain::task::report::Report;
 use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
+use crate::domain::task_log::logged_check::LoggedCheck;
+use crate::domain::task_log::task_log_event::TaskLogEvent;
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_green_gate_repository::{
     FileGreenGateRepository, GreenGateRepository,
 };
+use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::{
     FAKE_HEAD, InMemoryWorktreeRepository,
@@ -28,7 +31,7 @@ use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::test_support::{
     after, config_repository, finding, finding_repository, now, reported_in, slug, some_config,
-    task_in, task_repository,
+    task_in, task_log_repository, task_repository,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::task_view::TaskView;
@@ -153,6 +156,60 @@ fn it_should_pass_a_verification_round_that_commits_nothing_without_running_the_
         Some(Phase::Building)
     );
     assert_eq!(tasks.list().unwrap()[0].phase, Phase::Publishing);
+}
+
+#[test]
+fn it_should_log_why_a_verification_round_that_commits_nothing_skipped_the_commands() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                Worktree::for_task(&slug(), "main"),
+                0,
+                1,
+            )),
+            checks: Arc::new(FakeCheckRunner::passing()),
+            ..ports(&dir)
+        },
+    );
+    let advance = || {
+        api.execute(&here(&dir), report_done(risk_input(None, None, false)))
+            .unwrap();
+        api.execute(&here(&dir), Command::Advance { task: task() })
+            .unwrap();
+    };
+
+    advance();
+    advance();
+    let last_gate = task_log_repository(&dir)
+        .list(&slug())
+        .unwrap()
+        .into_iter()
+        .rev()
+        .find_map(|entry| {
+            let TaskLogEvent::Gate { passed, checks } = entry.event else {
+                return None;
+            };
+            Some((entry.phase, passed, checks))
+        })
+        .map(|(phase, passed, checks)| (phase, passed, checks[3..].to_vec()));
+
+    let skipped = |name: &str| LoggedCheck {
+        name: name.to_string(),
+        passed: true,
+        detail: "skipped: 0a1b2c3 passed the building gate".to_string(),
+    };
+    assert_eq!(
+        last_gate,
+        Some((
+            Phase::Verification,
+            true,
+            vec![skipped("build"), skipped("test"), skipped("lint")]
+        ))
+    );
 }
 
 #[test]
