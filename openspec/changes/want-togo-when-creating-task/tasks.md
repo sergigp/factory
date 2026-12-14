@@ -16,7 +16,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/auto-build.spec.js` · `a task added with auto build is planned and built without approval`, following `happy-path.spec.js`'s helpers (`scriptAgent({ planning: ['plan'] })`).
+- [x] `e2e-tests/tests/auto-build.spec.js` · `a task added with auto build is planned and built without approval`, following `happy-path.spec.js`'s helpers (`scriptAgent({ planning: ['plan'] })`).
 
 ## Documentation
 
