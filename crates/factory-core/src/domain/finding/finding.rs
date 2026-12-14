@@ -74,6 +74,9 @@ impl Finding {
             (Decision::Plan, Phase::Review | Phase::Revise) => {
                 Err(FindingError::PlanNotAllowed(phase))
             }
+            (Decision::Amend, Phase::Review | Phase::Revise) => {
+                Err(FindingError::AmendNotAllowed(phase))
+            }
             _ => Ok(()),
         }
     }
@@ -89,8 +92,9 @@ impl Finding {
 
     /// A human decides a finding that was left for them, or overrules one
     /// the agent chose to leave: fix it, which hands it back to the agent;
-    /// leave it, which closes it; or say the plan is what must change, which
-    /// makes it a plan gap.
+    /// leave it, which closes it; say the plan is to be corrected in place,
+    /// which hands it back to the agent too; or say the scope must change,
+    /// which makes it a plan gap.
     pub fn decide(self, decision: Decision) -> Result<Self, FindingError> {
         let status = match (self.status, decision) {
             (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Fix) => {
@@ -98,6 +102,9 @@ impl Finding {
             }
             (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Plan) => {
                 FindingStatus::PlanGap
+            }
+            (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Amend) => {
+                FindingStatus::ToAmend
             }
             (FindingStatus::NeedsDecision, Decision::Leave) => FindingStatus::Left,
             _ => {
