@@ -23,7 +23,7 @@ enum Said {
 
 /// What a human typed after the task: answers to questions by id (`Q1=a`,
 /// `Q2=only on weekdays`), decisions on findings by id (`F2=fix`,
-/// `F3=leave`, `F4=plan`) and, in any other argument, a comment. The
+/// `F3=leave`, `F4=plan`, `F5=amend`) and, in any other argument, a comment. The
 /// images are attached before the answer.
 pub fn run(
     client: &Client,
@@ -52,7 +52,7 @@ const OWN: &str = "-own";
 /// The key of the recommendation of an open-ended question.
 const RECOMMENDED: &str = "-recommended";
 /// What a finding awaiting a decision can be decided.
-const DECISIONS: [&str; 3] = ["fix", "leave", "plan"];
+const DECISIONS: [&str; 4] = ["fix", "leave", "plan", "amend"];
 
 /// Asks every open question and undecided finding, then a comment: the
 /// arguments `run` takes (`Q1=a`, `F2=fix`, comment). None when cancelled.
@@ -229,6 +229,8 @@ mod tests {
         SLUG, after, attachments_of, client, console, console_picking, finding, finding_repository,
         idle, image_file, question, question_repository, slug, task_in, task_repository,
     };
+    use factory_core::domain::finding::decision::Decision;
+    use factory_core::domain::finding::finding::Finding;
     use factory_core::domain::finding::finding_status::FindingStatus;
     use factory_core::domain::question::question::Question;
     use factory_core::domain::question::question_status::QuestionStatus;
@@ -1152,7 +1154,35 @@ mod tests {
         assert_eq!(said, Some(vec!["F2=fix".to_string()]));
         assert_eq!(
             std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
-            "fix\tfix (recommended)\nleave\tleave\nplan\tplan\n"
+            "fix\tfix (recommended)\nleave\tleave\nplan\tplan\namend\tamend\n"
+        );
+    }
+
+    #[test]
+    fn it_should_offer_amend_first_if_recommended() {
+        let dir = TestFactoryDir::new();
+        task_repository(
+            &dir,
+            &[Task {
+                blocked: Some("a finding waits".to_string()),
+                ..task_in(Phase::Verification)
+            }],
+        );
+        finding_repository(
+            &dir,
+            &[Finding {
+                recommendation: Some(Decision::Amend),
+                ..finding("F2", FindingStatus::NeedsDecision)
+            }],
+        );
+        let (fzf, console) = picks(&[1], &[""]);
+
+        let said = ask(&client(&dir), &console, SLUG).unwrap();
+
+        assert_eq!(said, Some(vec!["F2=amend".to_string()]));
+        assert_eq!(
+            std::fs::read_to_string(fzf.path().join("picks.in")).unwrap(),
+            "amend\tamend (recommended)\nfix\tfix\nleave\tleave\nplan\tplan\n"
         );
     }
 
