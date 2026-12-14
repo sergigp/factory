@@ -11,9 +11,9 @@ export const WireFinding = z.object({
   category: knownOr(["plan", "conventions", "correctness", "tests"], "unknown"),
   location: z.string(),
   summary: z.string(),
-  status: knownOr(["fixed", "needs-decision", "to-fix", "plan-gap", "left"], "unknown"),
+  status: knownOr(["fixed", "needs-decision", "to-fix", "to-amend", "plan-gap", "left"], "unknown"),
   risk: absentWhenNull(z.string()),
-  recommendation: absentWhenNull(knownOr(["fix", "leave", "plan"], undefined)),
+  recommendation: absentWhenNull(knownOr(["fix", "leave", "plan", "amend"], undefined)),
 });
 export type WireFinding = z.output<typeof WireFinding>;
 

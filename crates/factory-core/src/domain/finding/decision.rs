@@ -14,10 +14,17 @@ pub enum Decision {
     Leave,
     /// The code is right and the plan is not: update the plan.
     Plan,
+    /// The code is right and the plan is corrected in place, in verification.
+    Amend,
 }
 
 impl Decision {
-    pub const ALL: [Decision; 3] = [Decision::Fix, Decision::Leave, Decision::Plan];
+    pub const ALL: [Decision; 4] = [
+        Decision::Fix,
+        Decision::Leave,
+        Decision::Plan,
+        Decision::Amend,
+    ];
 
     pub fn parse(value: &str) -> Result<Self, ValidationError> {
         Self::ALL
@@ -36,6 +43,7 @@ impl Decision {
             Decision::Fix => "fix",
             Decision::Leave => "leave",
             Decision::Plan => "plan",
+            Decision::Amend => "amend",
         }
     }
 }
@@ -52,14 +60,19 @@ mod tests {
 
     #[test]
     fn it_should_parse_every_decision() {
-        let parsed: Vec<Result<Decision, ValidationError>> = ["fix", "leave", "plan"]
+        let parsed: Vec<Result<Decision, ValidationError>> = ["fix", "leave", "plan", "amend"]
             .into_iter()
             .map(Decision::parse)
             .collect();
 
         assert_eq!(
             parsed,
-            vec![Ok(Decision::Fix), Ok(Decision::Leave), Ok(Decision::Plan)]
+            vec![
+                Ok(Decision::Fix),
+                Ok(Decision::Leave),
+                Ok(Decision::Plan),
+                Ok(Decision::Amend)
+            ]
         );
     }
 
@@ -68,7 +81,7 @@ mod tests {
         assert_eq!(
             Decision::parse("Unknown"),
             Err(ValidationError(
-                "unknown decision 'Unknown'; expected one of: fix, leave, plan".to_string()
+                "unknown decision 'Unknown'; expected one of: fix, leave, plan, amend".to_string()
             ))
         );
     }

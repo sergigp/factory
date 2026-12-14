@@ -1028,7 +1028,7 @@ mod tests {
                 )),
                 Err(CliError::new(
                     ErrorCode::InvalidInput,
-                    "unknown decision 'maybe'; expected one of: fix, leave, plan"
+                    "unknown decision 'maybe'; expected one of: fix, leave, plan, amend"
                 )),
             ]
         );

@@ -1,6 +1,6 @@
 ## Walking skeleton
 
-- [ ] Add `Decision::Amend` (`amend`), `FindingStatus::ToAmend` (`to-amend`) and `FindingError::AmendNotAllowed(Phase)` (code `plan-not-allowed`) as in `## Types & Signatures`, with every exhaustive `match` updated to compile (`as_str`, `ALL`, `Coded`, `is_open` returning the current value for the new variant, `decide`/`mark_fixed` unchanged for it). Add `"amend"` and `"to-amend"` to the desktop `Decision` and `FindingStatus` types and to `apps/desktop/src/api/wire/finding.ts`, with a placeholder label in `FindingsPanel`'s `STATUS_LABELS` and a `.chip.status-to-amend` style. Done when `cargo build`, `scripts/run-tests.sh --rust --web` and the typecheck pass with no new tests.
+- [x] Add `Decision::Amend` (`amend`), `FindingStatus::ToAmend` (`to-amend`) and `FindingError::AmendNotAllowed(Phase)` (code `plan-not-allowed`) as in `## Types & Signatures`, with every exhaustive `match` updated to compile (`as_str`, `ALL`, `Coded`, `is_open` returning the current value for the new variant, `decide`/`mark_fixed` unchanged for it). Add `"amend"` and `"to-amend"` to the desktop `Decision` and `FindingStatus` types and to `apps/desktop/src/api/wire/finding.ts`, with a placeholder label in `FindingsPanel`'s `STATUS_LABELS` and a `.chip.status-to-amend` style. Done when `cargo build`, `scripts/run-tests.sh --rust --web` and the typecheck pass with no new tests.
 
 ## Behaviour
 

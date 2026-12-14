@@ -249,10 +249,10 @@ export interface Question {
   answer?: string;
 }
 
-export type Decision = "fix" | "leave" | "plan";
+export type Decision = "fix" | "leave" | "plan" | "amend";
 
 /** `unknown`: a status the app does not know; such a finding is not decided here. */
-export type FindingStatus = "fixed" | "needs-decision" | "to-fix" | "plan-gap" | "left" | "unknown";
+export type FindingStatus = "fixed" | "needs-decision" | "to-fix" | "to-amend" | "plan-gap" | "left" | "unknown";
 
 export interface Finding {
   id: string;

@@ -3062,7 +3062,8 @@ a.button {
   background: var(--needs-ground);
 }
 
-.chip.status-to-fix {
+.chip.status-to-fix,
+.chip.status-to-amend {
   color: var(--phase-building-text);
   background: var(--phase-building-ground);
 }

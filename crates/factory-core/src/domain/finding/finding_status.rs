@@ -18,15 +18,18 @@ pub enum FindingStatus {
     Left,
     /// A human decided to fix it and the agent has not done it yet.
     ToFix,
+    /// A human decided to amend the plan and the agent has not done it yet.
+    ToAmend,
 }
 
 impl FindingStatus {
-    pub const ALL: [FindingStatus; 5] = [
+    pub const ALL: [FindingStatus; 6] = [
         FindingStatus::Fixed,
         FindingStatus::NeedsDecision,
         FindingStatus::PlanGap,
         FindingStatus::Left,
         FindingStatus::ToFix,
+        FindingStatus::ToAmend,
     ];
 
     pub fn parse(value: &str) -> Result<Self, ValidationError> {
@@ -48,6 +51,7 @@ impl FindingStatus {
             FindingStatus::PlanGap => "plan-gap",
             FindingStatus::Left => "left",
             FindingStatus::ToFix => "to-fix",
+            FindingStatus::ToAmend => "to-amend",
         }
     }
 
@@ -74,11 +78,17 @@ mod tests {
 
     #[test]
     fn it_should_parse_every_status() {
-        let parsed: Vec<Result<FindingStatus, ValidationError>> =
-            ["fixed", "needs-decision", "plan-gap", "left", "to-fix"]
-                .into_iter()
-                .map(FindingStatus::parse)
-                .collect();
+        let parsed: Vec<Result<FindingStatus, ValidationError>> = [
+            "fixed",
+            "needs-decision",
+            "plan-gap",
+            "left",
+            "to-fix",
+            "to-amend",
+        ]
+        .into_iter()
+        .map(FindingStatus::parse)
+        .collect();
 
         assert_eq!(
             parsed,
@@ -87,7 +97,8 @@ mod tests {
                 Ok(FindingStatus::NeedsDecision),
                 Ok(FindingStatus::PlanGap),
                 Ok(FindingStatus::Left),
-                Ok(FindingStatus::ToFix)
+                Ok(FindingStatus::ToFix),
+                Ok(FindingStatus::ToAmend)
             ]
         );
     }
@@ -97,7 +108,7 @@ mod tests {
         assert_eq!(
             FindingStatus::parse("Unknown"),
             Err(ValidationError(
-                "unknown status 'Unknown'; expected one of: fixed, needs-decision, plan-gap, left, to-fix".to_string()
+                "unknown status 'Unknown'; expected one of: fixed, needs-decision, plan-gap, left, to-fix, to-amend".to_string()
             ))
         );
     }

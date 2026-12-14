@@ -87,7 +87,7 @@ fn it_should_fail_to_answer_with_an_unknown_decision() {
         response,
         Err(ApiError::new(
             ErrorCode::InvalidInput,
-            "unknown decision 'maybe'; expected one of: fix, leave, plan"
+            "unknown decision 'maybe'; expected one of: fix, leave, plan, amend"
         ))
     );
     assert_eq!(tasks.list().unwrap(), vec![waiting]);
@@ -153,7 +153,7 @@ fn it_should_refuse_an_unknown_decision_word_before_checking_the_task_is_blocked
         response,
         Err(ApiError::new(
             ErrorCode::InvalidInput,
-            "unknown decision 'maybe'; expected one of: fix, leave, plan"
+            "unknown decision 'maybe'; expected one of: fix, leave, plan, amend"
         ))
     );
     assert_eq!(tasks.list().unwrap(), vec![working]);

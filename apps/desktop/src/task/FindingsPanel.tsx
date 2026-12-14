@@ -17,6 +17,7 @@ const STATUS_LABELS: Record<Finding["status"], string> = {
   fixed: "Fixed",
   "needs-decision": "Needs your decision",
   "to-fix": "To fix",
+  "to-amend": "To amend",
   "plan-gap": "Plan must change",
   left: "Left",
 };
