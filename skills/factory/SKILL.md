@@ -90,7 +90,7 @@ the slug to the user before `factory add`; they edit or approve it.
 | Reword a backlog task | `factory edit <task> "<description>"` |
 | Start planning | `factory plan <task>` (confirm with the user first) |
 | Blocked on questions | Show each open question with its why, options and recommendation, then `factory answer <task> Q1=b Q2="<their words>" ["<comment>"]`. A letter picks an option; any other value is their own answer. Answer every open question in one call. |
-| Blocked on findings (verification) | Show `finding list`, then `factory answer <task> F2=fix F3=leave F4=plan ["<comment>"]`. `plan` means the code is right and the plan must change. |
+| Blocked on findings (verification) | Show `finding list`, then `factory answer <task> F2=fix F3=leave F4=plan F5=amend ["<comment>"]`. `amend`: the code is right, the plan is corrected in place; `plan`: the scope changes, back to planning. |
 | Blocked, nothing to answer (round cap, plan gap…) | Show the reason, then `factory answer <task> "<what to do>"`. |
 | `ready-to-build` | Show the plan (`show <task> proposal`, `design`, `tasks`; if `note` starts with `plan revised after:`, say what changed). The user decides: `factory build <task>` approves, `factory feedback <task> "<text>"` sends it back. Never approve on your own. |
 | `review`, waiting on a person | `factory approve <task>` (only when asked). `factory route <task> auto\|human` changes the merge route. |

@@ -16,7 +16,7 @@
 
 ## Documentation
 
-- [ ] Add `amend` to the CLI help of `factory answer` and `factory finding` (`crates/factory-cli/src/cli/mod.rs`) and to `skills/factory/SKILL.md`'s findings row (`amend`: the code is right, the plan is corrected in place; `plan`: the scope changes, back to planning).
+- [x] Add `amend` to the CLI help of `factory answer` and `factory finding` (`crates/factory-cli/src/cli/mod.rs`) and to `skills/factory/SKILL.md`'s findings row (`amend`: the code is right, the plan is corrected in place; `plan`: the scope changes, back to planning).
 
 ## Verification
 

@@ -343,9 +343,10 @@ pub enum Commands {
         /// The task's number or slug; picked with fzf when left out.
         task: Option<String>,
         /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`),
-        /// decisions on findings by id (`F2=fix`, `F2=leave`, or `F2=plan`
-        /// when the code is right and the plan must change), and anything
-        /// else as a comment for the agent that resumes.
+        /// decisions on findings by id (`F2=fix`, `F2=leave`, `F2=amend` when
+        /// the code is right and the plan is corrected in place, or
+        /// `F2=plan` when the scope changes and it is planned again), and
+        /// anything else as a comment for the agent that resumes.
         answers: Vec<String>,
         /// An image for the agent that resumes (PNG, JPEG, GIF, WebP).
         /// Repeat it.
@@ -425,8 +426,8 @@ pub enum FindingCommands {
         #[command(flatten)]
         finding: FindingArgs,
     },
-    /// Mark findings as fixed: the ones a human decided to fix, and the
-    /// plan-gap ones once the plan covers them.
+    /// Mark findings as fixed: the ones a human decided to fix or amend,
+    /// and the plan-gap ones once the plan covers them.
     #[command(hide = true)]
     Fixed {
         task: String,
