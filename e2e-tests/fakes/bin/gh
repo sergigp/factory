@@ -8,10 +8,10 @@
 //
 //   gh auth status
 //   gh pr create --head <branch> --title <title> [--body <body>]
-//   gh pr view <branch> --json <fields>
+//   gh pr view <branch>|<url> --json <fields>
 //   gh pr close <url>
 //   gh pr merge <url> --squash|--merge|--rebase --match-head-commit <sha>
-//   gh pr edit <url> --add-label <label> --remove-label <label>
+//   gh pr edit <url> --add-label <label> [--remove-label <label>]
 //   gh pr comment <url> --body <body>
 //   gh label create <label> --force
 //   gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed
@@ -50,7 +50,7 @@ if (command === 'auth' && sub === 'status') {
   save(branch, { ...pull, ...ci })
   console.log(pull.url)
 } else if (command === 'pr' && sub === 'view') {
-  const branch = rest[0]
+  const branch = rest[0].startsWith('https://') ? byUrl(rest[0]) : rest[0]
   if (!existsSync(fileOf(branch))) {
     console.error(`no pull requests found for branch "${branch}"`)
     process.exit(1)
