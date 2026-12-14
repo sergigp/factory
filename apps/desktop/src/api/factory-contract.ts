@@ -42,6 +42,15 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
       expect(sameEveryRun(added)).toEqual({ ...backlogTask("add-tags", "Add tags to todos"), title_pending: true });
     });
 
+    it("should answer an added task that builds by itself", async () => {
+      const { factory, project } = subject;
+
+      const auto = await factory.add(project, "Add tags to todos", "add-tags", true);
+      const manual = await factory.add(project, "Add due dates", "add-due-dates", false);
+
+      expect([auto.auto_build, manual.auto_build]).toEqual([true, false]);
+    });
+
     it("should list an added task on the board, in backlog", async () => {
       const { factory, project } = subject;
 

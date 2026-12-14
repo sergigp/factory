@@ -111,6 +111,25 @@ mod tests {
     }
 
     #[test]
+    fn it_should_add_a_task_that_builds_by_itself() {
+        let dir = TestFactoryDir::new();
+        let tasks = task_repository(&dir, &[]);
+        config_repository(&dir, &some_config());
+        let expected = first().with_auto_build(true);
+
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![],
+            true,
+        );
+
+        assert_eq!(response, Ok(TaskView::from(expected.clone())));
+        assert_eq!(tasks.list().unwrap(), vec![expected]);
+    }
+
+    #[test]
     fn it_should_add_a_task_with_its_images() {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);

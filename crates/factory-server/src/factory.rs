@@ -168,7 +168,6 @@ impl Factory {
                 self.mark_titling(project, &view.slug);
                 Reply::Task(TaskView {
                     title_pending: true,
-                    auto_build: false,
                     ..view
                 })
             }
