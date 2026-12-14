@@ -96,6 +96,12 @@ impl ServerConfig {
                 file.display()
             );
         }
+        if config.server.heavy_slots == 0 {
+            anyhow::bail!(
+                "`heavy_slots` is 0 in {}: no gate would ever run; give it at least 1",
+                file.display()
+            );
+        }
         Ok(config.server)
     }
 }
@@ -278,6 +284,53 @@ mod tests {
         assert_eq!(
             error.to_string(),
             format!("could not read {}", file.display())
+        );
+    }
+
+    #[test]
+    fn it_should_have_one_heavy_slot_by_default() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("server.toml"), "[server]\n").unwrap();
+
+        let config = ServerConfig::find(home.path()).unwrap();
+
+        assert_eq!(config, some_config(3));
+    }
+
+    #[test]
+    fn it_should_have_as_many_heavy_slots_as_the_file_says() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join("server.toml"),
+            "[server]\nheavy_slots = 2\n",
+        )
+        .unwrap();
+
+        let config = ServerConfig::find(home.path()).unwrap();
+
+        assert_eq!(
+            config,
+            ServerConfig {
+                heavy_slots: 2,
+                ..some_config(3)
+            }
+        );
+    }
+
+    #[test]
+    fn it_should_fail_to_read_zero_heavy_slots() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("server.toml");
+        std::fs::write(&file, "[server]\nheavy_slots = 0\n").unwrap();
+
+        let error = ServerConfig::find(home.path()).map_err(|error| error.to_string());
+
+        assert_eq!(
+            error,
+            Err(format!(
+                "`heavy_slots` is 0 in {}: no gate would ever run; give it at least 1",
+                file.display()
+            ))
         );
     }
 
