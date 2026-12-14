@@ -22,7 +22,7 @@ it("should show the findings to decide, with the recommendations chosen", async 
   expect(screen.getByRole("heading", { level: 1, name: "2 findings need your decision" })).toBeInTheDocument();
   expect(decisions()).toEqual([
     ["F2 · Two todos with the same priority change order between runs", "Fix it · recommended"],
-    ["F4 · The flag is --priority, the plan says --prio", "The code is right, change the plan · recommended"],
+    ["F4 · The flag is --priority, the plan says --prio", "The scope must change, plan again · recommended"],
   ]);
   expect(within(finding("F2")).getByText(/^At stake:/).closest("p")).toHaveTextContent(
     "At stake: Left as it is, the list looks shuffled each time. Fixing it adds a second sort key, which the plan does not mention.",
@@ -86,6 +86,43 @@ it("should send the task back to planning if the plan must change", async () => 
   expect((await boardTask("priority-levels")).phase).toEqual("planning");
 });
 
+it("should offer amend plan and preselect it when recommended", async () => {
+  startNewFake({ projects: [aFakeProject([aTaskRecommendingAmend()])], clock: fakeClock(TEST_NOW) });
+  const user = await renderApp();
+
+  await openTask(user, PRIORITY);
+
+  expect(decisions()).toEqual([
+    ["F2 · Two todos with the same priority change order between runs", "Fix it · recommended"],
+    ["F4 · The flag is --priority, the plan says --prio", "Amend plan · recommended"],
+  ]);
+  expect(screen.getByRole("button", { name: "Send decisions, resume verification" })).toBeInTheDocument();
+});
+
+it("should send an amend and resume verification", async () => {
+  const user = await renderApp();
+  await openTask(user, PRIORITY);
+
+  await user.click(within(finding("F2")).getByRole("radio", { name: "Amend plan" }));
+  await user.click(within(finding("F4")).getByRole("radio", { name: "Leave it" }));
+  await user.click(screen.getByRole("button", { name: "Send decisions, resume verification" }));
+
+  expect(await screen.findByText("Decisions sent. An agent resumed verification.")).toHaveRole("status");
+  const detail = await theFake().task("todo-cli", "priority-levels");
+  expect([detail.task.phase, [...detail.history].reverse().find((entry) => entry.event === "answered")?.note]).toEqual(["verification", "F2=amend, F4=leave"]);
+});
+
+it("should show a finding to amend as settled with its own status", async () => {
+  const amending: Finding = { id: "F6", severity: "low", category: "plan", location: "src/a.rs:1", summary: "Another name", status: "to-amend", risk: undefined, recommendation: undefined };
+  startNewFake({ projects: [aFakeProject([{ ...aTaskWithFindingsToDecide(), findings: [...FINDINGS, amending] }])], clock: fakeClock(TEST_NOW) });
+  const user = await renderApp();
+
+  await openTask(user, PRIORITY);
+
+  const settled = screen.getByRole("list", { name: "Already settled" });
+  expect(within(settled).getAllByRole("listitem").at(-1)?.textContent).toEqual("F6LowPlan to amendPlanAnother namesrc/a.rs:1");
+});
+
 it("should fail to send the decisions if the factory refuses, and stay on them", async () => {
   theFake().refuse("answer", new Refusal("task is not blocked"));
   const user = await renderApp();
@@ -104,6 +141,11 @@ function aTaskWithFindingsToDecide(): FakeTask {
     { slug: "priority-levels", description: PRIORITY, phase: "verification", blocked: "2 findings need a decision", worktree: "~/.factory/worktrees/priority-levels" },
     { asked: true, audited: true, findings: FINDINGS, history: [CREATED] },
   );
+}
+
+function aTaskRecommendingAmend(): FakeTask {
+  const task = aTaskWithFindingsToDecide();
+  return { ...task, findings: task.findings.map((each) => (each.id === "F4" ? { ...each, recommendation: "amend" } : each)) };
 }
 
 const FINDINGS: Finding[] = [
