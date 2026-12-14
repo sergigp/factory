@@ -160,7 +160,8 @@ const behaviours = {
       )
       factory('report', slug, 'needs-human', '--reason', 'one finding to decide')
     },
-    // Fixes what a human decided to fix, then reports done; a finding the
+    // Fixes what a human decided to fix and amends the plan for what they
+    // decided to amend, then reports done; a finding the
     // plan must answer sends the task back to planning instead.
     verify() {
       const listed = JSON.parse(factory('finding', 'list', slug, '--json'))
@@ -175,6 +176,12 @@ const behaviours = {
         appendFileSync('feature.txt', 'Due dates in the past are refused.\n')
         commit(`fix ${toFix.map((finding) => finding.id).join(', ')}`)
         factory('finding', 'fixed', slug, ...toFix.map((finding) => finding.id))
+      }
+      const toAmend = findings.filter((finding) => finding.status === 'to-amend')
+      if (toAmend.length > 0) {
+        appendFileSync(join('plan', slug, 'proposal.md'), '\nDecided in verification: past due dates are accepted.\n')
+        commit(`amend the plan for ${toAmend.map((finding) => finding.id).join(', ')}`)
+        factory('finding', 'fixed', slug, ...toAmend.map((finding) => finding.id))
       }
       factory('report', slug, 'done')
     },

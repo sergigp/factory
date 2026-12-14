@@ -12,7 +12,7 @@
 
 ## End to end
 
-- [ ] `e2e-tests/tests/findings.spec.js`: add `a finding decided as "amend plan" amends the plan and the task goes on to publishing`, teaching the fake agent's `verify` script in `e2e-tests/fakes/agent.mjs` to commit a plan edit and mark `to-amend` findings fixed; update the "change the plan" test to the plan-again label.
+- [x] `e2e-tests/tests/findings.spec.js`: add `a finding decided as "amend plan" amends the plan and the task goes on to publishing`, teaching the fake agent's `verify` script in `e2e-tests/fakes/agent.mjs` to commit a plan edit and mark `to-amend` findings fixed; update the "change the plan" test to the plan-again label.
 
 ## Documentation
 
