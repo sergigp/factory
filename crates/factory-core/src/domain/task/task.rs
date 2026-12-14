@@ -289,7 +289,8 @@ impl Task {
     }
 
     /// Acts on the reported outcome. A failed gate keeps the task in its
-    /// phase and counts a round; past the cap the task is blocked.
+    /// phase and counts a round; past the cap the task is blocked. A plan
+    /// that passes on an auto-build task goes to building at once.
     pub fn advance(self, gate: &GateReport, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
         let report = self
@@ -301,8 +302,16 @@ impl Task {
             return Ok(self.fail_gate(gate, now));
         }
 
-        let note = report.note.clone().or_else(|| self.revised_plan_note(to));
         let reported_risks = self.reported_risks_with(report.risk.clone(), now);
+        if self.auto_build && to == Phase::ReadyToBuild {
+            // The note `build` would leave: the planner's own is not one.
+            let note = self.revised_plan_note(to).filter(|_| self.was_built());
+            return Ok(Self {
+                reported_risks,
+                ..self.moved_to(Phase::Building, AUTO_BUILD, note, now)
+            });
+        }
+        let note = report.note.clone().or_else(|| self.revised_plan_note(to));
         let moved = Self {
             reported_risks,
             ..self.moved_to(to, report.outcome.as_str(), note, now)

@@ -609,7 +609,8 @@ function planReady(fake: FakeTask, now: Date): FakeTask {
   const folder = `openspec/changes/${slug}`;
   const plan_files: PlanFile[] = fake.plan_files.length > 0 ? fake.plan_files : samplePlan(fake.task.description, folder);
   const planned = { ...fake, plan_files, task: { ...fake.task, plan: folder } };
-  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "done", now);
+  const moved = fake.task.auto_build ? record(planned, "auto build", "building", undefined, now) : record(planned, "done", "ready-to-build", "checks passed", now);
+  return session(moved, "planning", "done", now);
 }
 
 function findingsRaised(fake: FakeTask, now: Date): FakeTask {

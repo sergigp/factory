@@ -306,6 +306,56 @@ fn it_should_stop_a_run_where_a_human_judges_the_plan() {
 }
 
 #[test]
+fn it_should_run_on_into_building_if_the_task_builds_by_itself() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &ci_checked());
+    playbooks_for_every_phase(&dir);
+    let planning = in_worktree(Phase::Planning).with_auto_build(true);
+    let tasks = task_repository(&dir, std::slice::from_ref(&planning));
+    let agents = Arc::new(InMemoryAgentRunner::with(vec![
+        reports_as_told(tasks.clone(), Outcome::Done, None),
+        reports_as_told(tasks.clone(), Outcome::NeedsHuman, Some("2 question(s)")),
+    ]));
+    let api = api_over(
+        &dir,
+        Ports {
+            agents: agents.clone(),
+            ..at_work(&dir)
+        },
+    );
+
+    let response = run(&api, &dir).map(|run| {
+        let phases: Vec<Phase> = run.phases.iter().map(|phase| phase.phase).collect();
+        (phases, run.task.phase, events_since(&planning, &run.task))
+    });
+
+    assert_eq!(
+        response,
+        Ok((
+            vec![Phase::Planning, Phase::Building],
+            Phase::Building,
+            [
+                "agent started",
+                "reported done",
+                "auto build",
+                "agent started",
+                "needs-human"
+            ]
+            .map(String::from)
+            .to_vec(),
+        ))
+    );
+    assert_eq!(tasks.list().unwrap()[0].phase, Phase::Building);
+    assert_eq!(
+        started(&agents),
+        vec![
+            session(&dir, Phase::Planning),
+            session(&dir, Phase::Building)
+        ]
+    );
+}
+
+#[test]
 fn it_should_block_a_task_whose_worktree_is_missing_instead_of_starting_its_agent() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &ci_checked());

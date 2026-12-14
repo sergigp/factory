@@ -216,6 +216,20 @@ it("should take a new task to an open pull request, stopping for the human on th
   ]);
 });
 
+it("should build a planned task by itself if it builds by itself", async () => {
+  const factory = createFakeFactory(onABoardOf());
+  await settled(factory.add("todo-cli", "Add tags", undefined, true));
+  await settled(factory.plan("todo-cli", "add-tags"));
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+  await settled(factory.answer("todo-cli", "add-tags", { questions: { Q1: "b" }, findings: {}, comment: "" }));
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+
+  const detail = await settled(factory.task("todo-cli", "add-tags"));
+
+  const events = detail.history.map((entry) => `${entry.event} ${entry.to}`);
+  expect([events.includes("auto build building"), events.includes("done ready-to-build"), detail.task.phase === "ready-to-build"]).toEqual([true, false, false]);
+});
+
 it("should fail to close if the pull request is not merged", async () => {
   const factory = createFakeFactory(onABoardOf(aFakeTask({ slug: "sort-by-created-date", phase: "review", pull_request_url: "https://github.com/o/r/pull/14" })));
 
