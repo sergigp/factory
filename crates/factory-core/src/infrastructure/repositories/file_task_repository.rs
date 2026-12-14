@@ -303,6 +303,42 @@ mod tests {
     }
 
     #[test]
+    fn it_should_read_a_task_stored_before_auto_build_as_waiting_for_approval() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let task = task("add-due-dates", now());
+        repository.save(&task).unwrap();
+        let file = dir.paths().task_file(&task.slug);
+        let mut record: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        record.as_object_mut().unwrap().remove("auto_build");
+        fs::write(&file, record.to_string()).unwrap();
+
+        assert_eq!(repository.find(&task.slug).unwrap(), Some(task));
+    }
+
+    #[test]
+    fn it_should_store_auto_build_only_when_it_is_on() {
+        let dir = TestFactoryDir::new();
+        let repository = FileTaskRepository::new(dir.paths());
+        let manual = task("add-due-dates", now());
+        let auto = task("json-output", now()).with_auto_build(true);
+        repository.save(&manual).unwrap();
+        repository.save(&auto).unwrap();
+
+        let stored = |slug: &TaskSlug| {
+            let file = fs::read_to_string(dir.paths().task_file(slug)).unwrap();
+            serde_json::from_str::<serde_json::Value>(&file).unwrap()["auto_build"].clone()
+        };
+
+        assert_eq!(
+            (stored(&manual.slug), stored(&auto.slug)),
+            (serde_json::Value::Null, serde_json::Value::Bool(true))
+        );
+        assert_eq!(repository.find(&auto.slug).unwrap(), Some(auto));
+    }
+
+    #[test]
     fn it_should_read_a_task_record_without_a_number() {
         let dir = TestFactoryDir::new();
         let repository = FileTaskRepository::new(dir.paths());

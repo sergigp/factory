@@ -12,7 +12,7 @@
 
 ## Adapters
 
-- [ ] File task repository: `it_should_read_a_task_stored_before_auto_build_as_waiting_for_approval`, `it_should_store_auto_build_only_when_it_is_on` (`infrastructure/repositories/file_task_repository.rs`).
+- [x] File task repository: `it_should_read_a_task_stored_before_auto_build_as_waiting_for_approval`, `it_should_store_auto_build_only_when_it_is_on` (`infrastructure/repositories/file_task_repository.rs`).
 
 ## End to end
 
