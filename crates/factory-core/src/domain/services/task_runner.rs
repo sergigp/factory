@@ -31,6 +31,7 @@ use crate::infrastructure::repositories::claude_agent_runner::AgentRunner;
 use crate::infrastructure::repositories::claude_mcp_server_repository::McpServerRepository;
 use crate::infrastructure::repositories::claude_session_log_repository::SessionLogRepository;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
+use crate::infrastructure::repositories::file_green_gate_repository::GreenGateRepository;
 use crate::infrastructure::repositories::file_task_log_repository::TaskLogRepository;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
@@ -73,10 +74,15 @@ impl TaskRunner {
         clock: Arc<dyn Clock>,
         comments: Arc<dyn CommentRepository>,
         watcher: PullRequestWatcher,
+        green_gates: Arc<dyn GreenGateRepository>,
     ) -> Self {
         Self {
             finder: TaskFinder::new(tasks.clone()),
-            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone()), comments),
+            instructions: PhaseInstructions::new(
+                TaskFinder::new(tasks.clone()),
+                comments,
+                green_gates,
+            ),
             watcher,
             tasks,
             configs,

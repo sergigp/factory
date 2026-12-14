@@ -68,6 +68,9 @@ use crate::infrastructure::repositories::file_comment_repository::{
 use crate::infrastructure::repositories::file_finding_repository::{
     FileFindingRepository, FindingRepository,
 };
+use crate::infrastructure::repositories::file_green_gate_repository::{
+    FileGreenGateRepository, GreenGateRepository,
+};
 use crate::infrastructure::repositories::file_plan_repository::{
     FilePlanRepository, PlanRepository,
 };
@@ -100,8 +103,12 @@ use crate::infrastructure::shared::agent_host::AgentHost;
 use crate::infrastructure::shared::agent_supervisor::{AgentSupervisor, NoAgentSupervisor};
 use crate::infrastructure::shared::clock::{Clock, SystemClock};
 use crate::infrastructure::shared::factory_paths::{FactoryPaths, PLAYBOOKS_DIR, factory_home};
+use crate::infrastructure::shared::heavy_slots::{HeavySlotRepository, HeavySlots};
 use crate::infrastructure::shared::repository_root;
 use crate::infrastructure::shared::task_lock::{TaskLockRepository, TaskLocks};
+
+/// How many heavy-work slots the pool has when nothing says.
+pub const DEFAULT_HEAVY_SLOTS: usize = 1;
 
 /// Everything a caller needs to act on one repository's tasks.
 pub struct Services {
@@ -147,6 +154,7 @@ pub struct Services {
     pub route_setter: RouteSetter,
     pub approver: TaskApprover,
     pub usage_recorder: TaskUsageRecorder,
+    pub heavy_slots: Arc<dyn HeavySlotRepository>,
 }
 
 impl Services {
@@ -166,10 +174,15 @@ impl Services {
     fn wire(wiring: &dyn Wiring, paths: FactoryPaths) -> anyhow::Result<Self> {
         let paths = locate(paths)?;
         let ports = wiring.ports(&paths);
-        Ok(Self::over(paths, ports))
+        let slots = Arc::new(HeavySlots::new(
+            paths.clone(),
+            wiring.home(),
+            wiring.heavy_slots(),
+        ));
+        Ok(Self::over(paths, ports, slots))
     }
 
-    fn over(paths: FactoryPaths, ports: Ports) -> Self {
+    fn over(paths: FactoryPaths, ports: Ports, heavy_slots: Arc<dyn HeavySlotRepository>) -> Self {
         let Ports {
             clock,
             worktrees,
@@ -199,6 +212,8 @@ impl Services {
             Arc::new(ClaudeSessionLogRepository::new(paths.clone()));
         let plans: Arc<dyn PlanRepository> =
             Arc::new(FilePlanRepository::new(configs.clone(), paths.clone()));
+        let green_gates: Arc<dyn GreenGateRepository> =
+            Arc::new(FileGreenGateRepository::new(paths.clone()));
         let gate_checker = GateChecker::new(
             configs.clone(),
             pull_requests.clone(),
@@ -207,6 +222,9 @@ impl Services {
             findings.clone(),
             questions.clone(),
             comments.clone(),
+            green_gates.clone(),
+            heavy_slots.clone(),
+            clock.clone(),
         );
         let locks: Arc<dyn TaskLockRepository> = Arc::new(TaskLocks::new(paths.clone()));
         let decider = || {
@@ -329,9 +347,15 @@ impl Services {
                 findings.clone(),
                 attachments.clone(),
                 comments.clone(),
+                green_gates.clone(),
+                heavy_slots.clone(),
             ),
             archive: ArchiveFinder::new(tasks.clone(), clock.clone()),
-            instructions: PhaseInstructions::new(TaskFinder::new(tasks.clone()), comments.clone()),
+            instructions: PhaseInstructions::new(
+                TaskFinder::new(tasks.clone()),
+                comments.clone(),
+                green_gates.clone(),
+            ),
             planner: TaskPlanner::new(
                 tasks.clone(),
                 configs.clone(),
@@ -368,6 +392,7 @@ impl Services {
                 clock.clone(),
                 comments.clone(),
                 watcher(),
+                green_gates,
             ),
             gate_checker,
             answerer: TaskAnswerer::new(
@@ -419,6 +444,7 @@ impl Services {
             ),
             remover: TaskRemover::new(tasks, locks),
             paths,
+            heavy_slots,
         }
     }
 }
@@ -453,15 +479,23 @@ pub trait Wiring: Send + Sync {
     /// The main checkout of the repository that contains `from`.
     fn repository_root(&self, from: &Path) -> anyhow::Result<PathBuf>;
     fn ports(&self, paths: &FactoryPaths) -> Ports;
+    /// How many heavy-work slots the machine's pool has.
+    fn heavy_slots(&self) -> usize;
 }
 
 /// This machine: `~/.factory`, `git`, `gh`, the shell and the agent the
 /// project configured, started on behalf of a host.
-#[derive(Default)]
 pub struct MachineWiring {
     agents: AgentHost,
     /// The `gh` login, checked once for every project.
     gh_login: GhLoginCache,
+    heavy_slots: usize,
+}
+
+impl Default for MachineWiring {
+    fn default() -> Self {
+        Self::hosting(AgentHost::default())
+    }
 }
 
 impl MachineWiring {
@@ -470,6 +504,15 @@ impl MachineWiring {
         Self {
             agents,
             gh_login: GhLoginCache::default(),
+            heavy_slots: DEFAULT_HEAVY_SLOTS,
+        }
+    }
+
+    /// The same machine with a pool of `slots` heavy-work slots.
+    pub fn with_heavy_slots(self, slots: usize) -> Self {
+        Self {
+            heavy_slots: slots,
+            ..self
         }
     }
 }
@@ -513,6 +556,10 @@ impl Wiring for MachineWiring {
             )),
         }
     }
+
+    fn heavy_slots(&self) -> usize {
+        self.heavy_slots
+    }
 }
 
 /// Another wiring, whose agents a supervisor drives: its ports name that
@@ -542,6 +589,10 @@ impl Wiring for SupervisedWiring {
             supervisor: self.supervisor.clone(),
             ..self.wiring.ports(paths)
         }
+    }
+
+    fn heavy_slots(&self) -> usize {
+        self.wiring.heavy_slots()
     }
 }
 
@@ -581,6 +632,10 @@ impl Wiring for TestWiring {
 
     fn ports(&self, _paths: &FactoryPaths) -> Ports {
         self.ports.clone()
+    }
+
+    fn heavy_slots(&self) -> usize {
+        DEFAULT_HEAVY_SLOTS
     }
 }
 

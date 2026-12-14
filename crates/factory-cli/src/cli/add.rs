@@ -58,6 +58,8 @@ mod tests {
             response,
             Ok(TaskView {
                 cost_usd: Some(0),
+                green_gate: None,
+                queued_for_slot: false,
                 slug: "add-due-dates".to_string(),
                 number: Some(1),
                 title: None,

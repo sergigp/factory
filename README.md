@@ -89,7 +89,9 @@ timeout_minutes = 60
 model = "sonnet"
 ```
 
-The server reads `~/.factory/server.toml` (`max_agents`, `allowed_hosts`, `allowed_origins`). `factory config` shows the configuration in effect.
+A gate skips `build`, `test` and `lint` on a clean worktree at the commit they last passed on. Projects share the machine: gates, and `factory heavy <task> -- <command>` (how agents run mutation testing and other long, CPU-heavy commands), take one of `heavy_slots` slots and wait when none is free.
+
+The server reads `~/.factory/server.toml` (`max_agents`, `heavy_slots`, default 1, `allowed_hosts`, `allowed_origins`, all under `[server]`). `factory config` shows the configuration in effect.
 
 ## Running on a server
 

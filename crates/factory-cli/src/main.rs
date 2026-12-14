@@ -10,6 +10,7 @@ use cli::client::Client;
 use cli::console::Console;
 use cli::error::CliError;
 use cli::fzf_picker::Choice;
+use cli::heavy;
 use cli::http_transport::HttpTransport;
 use cli::outcome_line::{name_of, outcome_line};
 use cli::server_address::ServerAddress;
@@ -55,6 +56,9 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
             listen,
             allow_all_interfaces,
         } => return serve::run(listen, allow_all_interfaces).map(|()| ExitCode::SUCCESS),
+        Commands::Heavy { task, command } => {
+            return heavy::on_this_machine(task, &command, cli.project).map(ExitCode::from);
+        }
         command => command,
     };
     let project = ProjectSelector {
@@ -96,7 +100,9 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
     }
 
     match command {
-        Commands::Serve { .. } => unreachable!("handled before a client is built"),
+        Commands::Serve { .. } | Commands::Heavy { .. } => {
+            unreachable!("handled before a client is built")
+        }
         Commands::Run { task: None, .. } => show_resumed(json, &client, &run::resume(&client)?),
         Commands::Run {
             task: Some(task),

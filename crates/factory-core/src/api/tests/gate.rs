@@ -1,22 +1,47 @@
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use crate::api::Api;
 use crate::api::error::ApiError;
 use crate::api::query::Query;
 use crate::api::reply::Reply;
+use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::finding::finding_status::FindingStatus;
+use crate::domain::gate::green_gate::GreenGate;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
+use crate::domain::task::task_slug::TaskSlug;
+use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_comment_repository::{
     CommentRepository, FileCommentRepository,
 };
+use crate::infrastructure::repositories::file_finding_repository::{
+    FileFindingRepository, FindingRepository,
+};
+use crate::infrastructure::repositories::file_green_gate_repository::{
+    FileGreenGateRepository, GreenGateRepository,
+};
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
-use crate::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
+use crate::infrastructure::repositories::git_worktree_repository::{
+    FAKE_HEAD, InMemoryWorktreeRepository,
+};
+use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+use crate::infrastructure::shared::heavy_slots::{HeavySlotGuard, HeavySlotRepository, HeavySlots};
 use crate::test_support::{
-    config_repository, finding, finding_repository, slug, some_config, task_in, task_repository,
+    config_repository, eventually, finding, finding_repository, now, slug, some_config, task_in,
+    task_repository,
 };
 use crate::views::gate_view::{GateCheckView, GateView};
+use crate::wiring::Ports;
 
 use super::support::*;
+
+/// How long a test waits for what must happen.
+const LONG: Duration = Duration::from_secs(30);
 
 #[test]
 fn it_should_check_the_gate_without_moving_the_task() {
@@ -157,6 +182,278 @@ fn it_should_fail_the_verification_gate_while_a_plan_waits_to_be_amended() {
             ],
         }))
     );
+}
+
+#[test]
+fn it_should_skip_the_commands_on_the_commit_of_the_last_green_gate() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    let first = gate_checks(&api, &dir);
+    let second = gate_checks(&api, &dir);
+
+    assert_eq!(first, building_checks(commands_run()));
+    assert_eq!(second, building_checks(commands_skipped("building")));
+    assert_eq!(runner.runs(), 3);
+}
+
+#[test]
+fn it_should_run_the_commands_on_a_new_commit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    save_green(&dir, "3f2a1c0d9e8f");
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    let checks = gate_checks(&api, &dir);
+
+    assert_eq!(checks, building_checks(commands_run()));
+}
+
+#[test]
+fn it_should_run_the_commands_if_the_worktree_has_uncommitted_files() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    save_green(&dir, FAKE_HEAD);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 1, &runner));
+
+    let checks = gate_checks(&api, &dir);
+
+    assert!(!checks[1].passed, "{checks:?}");
+    assert_eq!(checks[2..], commands_run());
+}
+
+#[test]
+fn it_should_still_check_findings_on_the_green_commit() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Verification)]);
+    save_green(&dir, FAKE_HEAD);
+    FileFindingRepository::new(dir.paths())
+        .save(&slug(), &finding("F2", FindingStatus::NeedsDecision))
+        .unwrap();
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    let checks = gate_checks(&api, &dir);
+
+    assert_eq!(
+        checks[2..],
+        [
+            vec![failing("findings settled", "open: F2 (needs-decision)")],
+            commands_skipped("building"),
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn it_should_still_run_declared_checks_on_the_green_commit() {
+    let dir = TestFactoryDir::new();
+    let config = FactoryConfig {
+        building: PhaseConfig::default().with_check("all tasks ticked", "scripts/ticked"),
+        ..some_config()
+    };
+    config_repository(&dir, &config);
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    save_green(&dir, FAKE_HEAD);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    let checks = gate_checks(&api, &dir);
+
+    assert_eq!(
+        checks[2..],
+        [
+            vec![check("all tasks ticked", "scripts/ticked")],
+            commands_skipped("building"),
+        ]
+        .concat()
+    );
+    assert_eq!(runner.runs(), 1);
+}
+
+#[test]
+fn it_should_run_the_commands_if_the_task_has_no_green_gate() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    let checks = gate_checks(&api, &dir);
+
+    assert_eq!(checks, building_checks(commands_run()));
+}
+
+#[test]
+fn it_should_record_the_commit_of_a_passing_gate() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    gate_checks(&api, &dir);
+
+    assert_eq!(
+        green(&dir),
+        Some(GreenGate {
+            commit: FAKE_HEAD.to_string(),
+            phase: Phase::Building,
+            at: now(),
+        })
+    );
+}
+
+#[test]
+fn it_should_keep_the_last_green_gate_if_the_gate_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    save_green(&dir, "3f2a1c0d9e8f");
+    let runner = Arc::new(FakeCheckRunner::failing(&["test"]));
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    gate_checks(&api, &dir);
+
+    assert_eq!(
+        green(&dir).map(|green| green.commit),
+        Some("3f2a1c0d9e8f".to_string())
+    );
+}
+
+#[test]
+fn it_should_record_no_green_gate_for_a_gate_without_commands() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Planning)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+
+    gate_checks(&api, &dir);
+
+    assert_eq!(green(&dir), None);
+}
+
+#[test]
+fn it_should_wait_for_a_slot_before_running_the_commands() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+    let held = held_slot(&dir);
+
+    let gate = {
+        let (api, here) = (api.clone(), here(&dir));
+        thread::spawn(move || api.query(&here, Query::Gate { task: task() }))
+    };
+
+    assert!(eventually(LONG, || queued(&api, &dir)));
+    assert_eq!(runner.runs(), 0);
+    drop(held);
+    gate.join().unwrap().unwrap();
+    assert_eq!(runner.runs(), 3);
+    assert!(!queued(&api, &dir));
+}
+
+#[test]
+fn it_should_not_wait_for_a_slot_if_the_commands_are_skipped() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    save_green(&dir, FAKE_HEAD);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+    let _held = held_slot(&dir);
+
+    let checks = gate_checks(&api, &dir);
+
+    assert_eq!(checks, building_checks(commands_skipped("building")));
+}
+
+/// The machine's only slot, held by another task.
+fn green(dir: &TestFactoryDir) -> Option<GreenGate> {
+    FileGreenGateRepository::new(dir.paths())
+        .find(&slug())
+        .unwrap()
+}
+
+fn held_slot(dir: &TestFactoryDir) -> HeavySlotGuard {
+    HeavySlots::new(dir.paths(), dir.home(), 1)
+        .acquire(&TaskSlug::new("other-task").unwrap())
+        .unwrap()
+}
+
+fn queued(api: &Api, dir: &TestFactoryDir) -> bool {
+    let Ok(Reply::Task(view)) = api.query(&here(dir), Query::Status { task: task() }) else {
+        panic!("the status should reply");
+    };
+    view.queued_for_slot
+}
+
+/// A factory whose task's worktree is at `FAKE_HEAD`.
+fn at_head(dir: &TestFactoryDir, uncommitted: u32, runner: &Arc<FakeCheckRunner>) -> Ports {
+    Ports {
+        worktrees: Arc::new(InMemoryWorktreeRepository::with(
+            Worktree::for_task(&slug(), "main"),
+            uncommitted,
+            1,
+        )),
+        checks: runner.clone(),
+        ..ports(dir)
+    }
+}
+
+fn save_green(dir: &TestFactoryDir, commit: &str) {
+    let green = GreenGate {
+        commit: commit.to_string(),
+        phase: Phase::Building,
+        at: now(),
+    };
+    FileGreenGateRepository::new(dir.paths())
+        .save(&slug(), &green)
+        .unwrap();
+}
+
+fn gate_checks(api: &Api, dir: &TestFactoryDir) -> Vec<GateCheckView> {
+    let Ok(Reply::Gate(gate)) = api.query(&here(dir), Query::Gate { task: task() }) else {
+        panic!("the gate should reply");
+    };
+    gate.checks
+}
+
+fn building_checks(commands: Vec<GateCheckView>) -> Vec<GateCheckView> {
+    [
+        vec![
+            check("questions answered", "no questions"),
+            check("work committed", "1 commit(s) ahead of main"),
+        ],
+        commands,
+    ]
+    .concat()
+}
+
+fn commands_run() -> Vec<GateCheckView> {
+    vec![
+        check("build", "cargo build"),
+        check("test", "cargo test"),
+        check("lint", "cargo clippy"),
+    ]
+}
+
+fn commands_skipped(phase: &str) -> Vec<GateCheckView> {
+    let detail = format!("skipped: 0a1b2c3 passed the {phase} gate");
+    ["build", "test", "lint"]
+        .map(|name| check(name, &detail))
+        .to_vec()
 }
 
 /// The `comments answered` check of the gate of a task in revise round 4

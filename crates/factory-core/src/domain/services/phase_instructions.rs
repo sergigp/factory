@@ -7,6 +7,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
+use crate::infrastructure::repositories::file_green_gate_repository::GreenGateRepository;
 
 const PLANNING: &str = include_str!("../../../../../prompts/plan.md");
 const BUILDING: &str = include_str!("../../../../../prompts/build.md");
@@ -18,11 +19,20 @@ const REVISE: &str = include_str!("../../../../../prompts/revise.md");
 pub struct PhaseInstructions {
     finder: TaskFinder,
     comments: Arc<dyn CommentRepository>,
+    green_gates: Arc<dyn GreenGateRepository>,
 }
 
 impl PhaseInstructions {
-    pub fn new(finder: TaskFinder, comments: Arc<dyn CommentRepository>) -> Self {
-        Self { finder, comments }
+    pub fn new(
+        finder: TaskFinder,
+        comments: Arc<dyn CommentRepository>,
+        green_gates: Arc<dyn GreenGateRepository>,
+    ) -> Self {
+        Self {
+            finder,
+            comments,
+            green_gates,
+        }
     }
 }
 
@@ -41,11 +51,25 @@ impl PhaseInstructionsApi for PhaseInstructions {
             Phase::Revise => self.round(&task)?,
             _ => String::new(),
         };
-        Ok(format!("{}\n{round}{prompt}", brief(&task)))
+        let green = self.green_gate_line(&task)?;
+        Ok(format!("{}{green}\n{round}{prompt}", brief(&task)))
     }
 }
 
 impl PhaseInstructions {
+    /// In verification, the commit the suites already passed on, so the
+    /// agent need not run them again.
+    fn green_gate_line(&self, task: &Task) -> Result<String, TaskError> {
+        if task.phase != Phase::Verification {
+            return Ok(String::new());
+        }
+        Ok(self
+            .green_gates
+            .find(&task.slug)?
+            .map(|green| format!("Green gate: {} ({})\n", green.commit, green.phase))
+            .unwrap_or_default())
+    }
+
     /// The revise round's number and reasons, then each comment handed to
     /// it, each followed by a blank line.
     fn round(&self, task: &Task) -> Result<String, TaskError> {

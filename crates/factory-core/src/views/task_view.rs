@@ -6,6 +6,7 @@ use crate::domain::task::task::Task;
 use crate::domain::task::task_summary::TaskSummary;
 use crate::views::attachment_view::AttachmentView;
 use crate::views::branch_changes_view::BranchChangesView;
+use crate::views::green_gate_view::GreenGateView;
 use crate::views::micro_dollars;
 use crate::views::next_step_view::next_step_commands;
 use crate::views::phase_clock_view::PhaseClockView;
@@ -143,6 +144,14 @@ pub struct TaskView {
     /// The task's cost in dollars; null while its record has no usage.
     #[serde(default, with = "micro_dollars::option")]
     pub cost_usd: Option<u64>,
+    /// The last gate that passed with its commands. Only `factory status`
+    /// fills it in.
+    #[serde(default)]
+    pub green_gate: Option<GreenGateView>,
+    /// Whether a gate or `factory heavy` of the task waits for a
+    /// heavy-work slot. Only `factory status` fills it in.
+    #[serde(default)]
+    pub queued_for_slot: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,6 +187,8 @@ impl From<Task> for TaskView {
                 .clone()
                 .map(PullRequestStatusView::from),
             changes: None,
+            green_gate: None,
+            queued_for_slot: false,
             current_log: None,
             cost_usd: task.usage.map(|usage| usage.cost_micros()),
             next_steps: next_step_commands(&task.next_steps()),

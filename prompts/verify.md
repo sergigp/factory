@@ -10,6 +10,15 @@ it is in the playbook, not here.
 
 `factory` commands work from the main checkout and from any of its worktrees.
 
+A `Green gate: <commit> (<phase>)` line in your brief means the build, test and lint
+commands already passed on that commit: there is no need to run them again while it
+is `HEAD` and the worktree is clean.
+
+This machine is shared with other tasks. Run mutation testing, and any other long,
+CPU-heavy command, through `factory heavy <task> -- <command>`: it waits for a free
+heavy-work slot and exits with the command's status. Never run `factory gate` through
+it: the gate takes a slot itself and would wait for yours.
+
 ## Steps
 
 1. `factory status <task> --json`. Stop unless `phase` is `verification` and
