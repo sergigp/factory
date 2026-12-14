@@ -49,13 +49,7 @@ fn it_should_add_a_task_that_builds_by_itself() {
 
     let response = api(&dir).execute(&here(&dir), command);
 
-    assert_eq!(
-        response,
-        Ok(Reply::Task(TaskView {
-            auto_build: true,
-            ..TaskView::from(numbered(some_task(), 1))
-        }))
-    );
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 

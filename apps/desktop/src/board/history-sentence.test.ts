@@ -94,15 +94,6 @@ it("should show as it is a history event it does not know", () => {
   ).toEqual("reopened: by hand.");
 });
 
-function entry(
-  event: string,
-  from: Phase,
-  to: Phase,
-  note?: string,
-): HistoryEntry {
-  return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
-}
-
 it("should say the plan went to building by auto build", () => {
   expect([
     historySentence(entry("auto build", "planning", "building")),
@@ -112,3 +103,12 @@ it("should say the plan went to building by auto build", () => {
     "The plan went to building without approval (auto build): plan revised after: overdue.",
   ]);
 });
+
+function entry(
+  event: string,
+  from: Phase,
+  to: Phase,
+  note?: string,
+): HistoryEntry {
+  return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
+}

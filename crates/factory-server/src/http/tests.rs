@@ -130,7 +130,6 @@ fn it_should_add_a_task() {
             200,
             TaskView {
                 title_pending: true,
-                auto_build: false,
                 ..TaskView::from(first_task())
             }
         )
@@ -186,7 +185,6 @@ fn it_should_add_a_task_that_waits_for_approval_if_auto_build_is_absent() {
             200,
             TaskView {
                 title_pending: true,
-                auto_build: false,
                 ..TaskView::from(first_task())
             }
         )
@@ -249,7 +247,6 @@ fn it_should_title_an_added_task_soon_after() {
             200,
             TaskView {
                 title_pending: true,
-                auto_build: false,
                 ..TaskView::from(first_task())
             }
         )
@@ -295,7 +292,6 @@ fn it_should_answer_an_add_with_the_title_pending() {
     ));
     let pending = TaskView {
         title_pending: true,
-        auto_build: false,
         ..TaskView::from(first_task())
     };
 
@@ -329,7 +325,6 @@ fn it_should_answer_an_add_with_the_title_pending() {
             TaskListView {
                 tasks: vec![TaskView {
                     title_pending: true,
-                    auto_build: false,
                     ..TaskView::from(idle(first_task()))
                 }],
                 waiting_only: false,
@@ -459,7 +454,6 @@ fn it_should_answer_an_edit_with_the_title_pending() {
                 200,
                 TaskView {
                     title_pending: true,
-                    auto_build: false,
                     ..TaskView::from(edited)
                 }
             ),
@@ -536,7 +530,6 @@ fn it_should_title_an_edited_task_again() {
             200,
             TaskView {
                 title_pending: true,
-                auto_build: false,
                 ..TaskView::from(edited.clone())
             }
         )
@@ -590,7 +583,6 @@ fn it_should_keep_an_added_task_untitled_if_the_agent_fails() {
             200,
             TaskView {
                 title_pending: true,
-                auto_build: false,
                 ..TaskView::from(first_task())
             }
         )
