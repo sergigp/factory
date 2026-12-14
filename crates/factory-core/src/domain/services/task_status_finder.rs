@@ -31,6 +31,7 @@ pub struct TaskStatusFinder {
 }
 
 impl TaskStatusFinder {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         lister: TaskLister,
         playbooks: PlaybookFinder,

@@ -53,6 +53,7 @@ pub struct GateChecker {
 }
 
 impl GateChecker {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         configs: Arc<dyn ConfigRepository>,
         pull_requests: Arc<dyn PullRequestRepository>,
