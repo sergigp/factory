@@ -42,6 +42,16 @@ playbook's text. The text form SHALL end in exactly one newline.
 - **WHEN** the instructions of a task in `revise` are asked for
 - **THEN** they hold the round's reasons and comments, then "# Factory: revise", the skill that tells the agent to answer each comment with `factory comment … --reply`, never to merge, approve or dismiss a review, and to end with `factory report <task> done --complexity …` or `needs-human`
 
+#### Scenario: Verification applies an amend
+- **WHEN** the instructions of a task in `verification` are asked for
+- **THEN** "# Factory: verification" tells the agent that a `to-amend` finding is applied by editing the plan to match the code, committing it with a `Decided in verification: …` line in the design's `## Review`, then `factory finding fixed <task> <id>`
+- **AND** it allows editing the plan only for a decided amend or a correction the playbook asks for, and still makes a plan wrong in what the program should do a `plan-gap` finding
+- **AND** it lists `amend` among the decisions and recommendations
+
+#### Scenario: Building may correct the plan as the playbook says
+- **WHEN** the instructions of a task in `building` are asked for
+- **THEN** "# Factory: building" allows the plan corrections the playbook asks for, recorded as `Decided while building` lines, and still forbids working around a plan gap in behaviour
+
 ### Requirement: Playbook resolution
 For an agent phase the system SHALL resolve the playbook declared under the phase's table
 in the configuration in effect, shared by every project, with no built-in fallback. A
