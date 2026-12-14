@@ -5,13 +5,13 @@ import { MAX_SUFFIX, slugWithSuffix, takenSlug } from "./task-slugs";
  * that leaves the next move to an agent, the factory starts it by itself. */
 
 /** Adds the task under its derived name, or the next free `<name>-<n>` when taken. */
-export function addTask(factory: Factory, project: string, description: string): Promise<Task> {
-  return factory.add(project, description, undefined).catch((error: unknown) => {
+export function addTask(factory: Factory, project: string, description: string, autoBuild: boolean): Promise<Task> {
+  return factory.add(project, description, undefined, autoBuild).catch((error: unknown) => {
     const taken = takenSlug(error);
     if (taken === undefined) {
       throw error;
     }
-    return addSuffixed(factory, project, description, taken, 2);
+    return addSuffixed(factory, project, description, autoBuild, taken, 2);
   });
 }
 
@@ -48,11 +48,11 @@ export async function sendAnswer(factory: Factory, project: string, slug: string
   await factory.answer(project, slug, answer);
 }
 
-function addSuffixed(factory: Factory, project: string, description: string, taken: string, n: number): Promise<Task> {
-  return factory.add(project, description, slugWithSuffix(taken, n)).catch((error: unknown) => {
+function addSuffixed(factory: Factory, project: string, description: string, autoBuild: boolean, taken: string, n: number): Promise<Task> {
+  return factory.add(project, description, slugWithSuffix(taken, n), autoBuild).catch((error: unknown) => {
     if (takenSlug(error) === undefined || n >= MAX_SUFFIX) {
       throw error;
     }
-    return addSuffixed(factory, project, description, taken, n + 1);
+    return addSuffixed(factory, project, description, autoBuild, taken, n + 1);
   });
 }

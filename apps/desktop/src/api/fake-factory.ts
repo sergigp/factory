@@ -293,12 +293,12 @@ export function createFakeFactory(options: FakeFactoryOptions): FakeFactory {
         const { questions, findings, history, plan_files, plan_source, sessions, attachments } = fake;
         return { task: { ...viewOf(fake, now()), attachments }, questions, findings, history, plan_files, ...(plan_source && { plan_source }), sessions, attachments };
       }),
-    add: (project, description, slug) =>
-      answerLater({ verb: "add", args: [project, description, slug] }, () => {
+    add: (project, description, slug, autoBuild) =>
+      answerLater({ verb: "add", args: [project, description, slug, autoBuild] }, () => {
         const existing = projects.find((candidate) => candidate.name === project)?.tasks ?? [];
         const taken = existing.map((task) => task.task.slug);
         const number = Math.max(0, ...existing.map((task) => task.task.number ?? 0)) + 1;
-        const created = fakeTask.createTask(description, slug, taken, now(), number);
+        const created = fakeTask.createTask(description, slug, taken, now(), number, autoBuild);
         replaceTasks(project, (tasks) => [...tasks, created]);
         // As the server answers it: being titled. The fake has no title
         // agent, so on the board the title is given up at once.

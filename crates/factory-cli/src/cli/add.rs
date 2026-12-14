@@ -13,9 +13,14 @@ pub fn run(
     description: String,
     slug: Option<String>,
     images: Vec<PathBuf>,
+    auto_build: bool,
 ) -> Result<TaskView, CliError> {
     let images = ImageFile::read_all(&images)?;
-    let view: TaskView = client.execute(Command::Add { description, slug })?;
+    let view: TaskView = client.execute(Command::Add {
+        description,
+        slug,
+        auto_build,
+    })?;
     ImageFile::attach_all(client, &view.slug, images)?;
     Ok(view)
 }
@@ -41,7 +46,13 @@ mod tests {
         let tasks = task_repository(&dir, &[]);
         config_repository(&dir, &some_config());
 
-        let response = run(&client(&dir), "Add due dates".to_string(), None, vec![]);
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![],
+            false,
+        );
 
         assert_eq!(
             response,
@@ -51,6 +62,7 @@ mod tests {
                 number: Some(1),
                 title: None,
                 title_pending: false,
+                auto_build: false,
                 description: "Add due dates".to_string(),
                 phase: "backlog".to_string(),
                 blocked: None,
@@ -113,6 +125,7 @@ mod tests {
             "Add due dates".to_string(),
             None,
             images.to_vec(),
+            false,
         );
 
         assert_eq!(response, Ok(TaskView::from(first())));
@@ -138,6 +151,7 @@ mod tests {
             "Add due dates".to_string(),
             None,
             vec![notes.clone()],
+            false,
         );
 
         assert_eq!(
@@ -165,6 +179,7 @@ mod tests {
             "Add due dates".to_string(),
             None,
             vec![missing.clone()],
+            false,
         );
 
         assert_eq!(
@@ -196,6 +211,7 @@ mod tests {
             "Add due dates".to_string(),
             Some("due-dates".to_string()),
             vec![],
+            false,
         );
 
         assert_eq!(response, Ok(TaskView::from(expected.clone())));
@@ -213,6 +229,7 @@ mod tests {
             "Add due dates again".to_string(),
             Some(slug().to_string()),
             vec![],
+            false,
         );
 
         assert_eq!(
@@ -237,7 +254,13 @@ mod tests {
         let dir = TestFactoryDir::new();
         let tasks = task_repository(&dir, &[]);
 
-        let response = run(&client(&dir), "Add due dates".to_string(), None, vec![]);
+        let response = run(
+            &client(&dir),
+            "Add due dates".to_string(),
+            None,
+            vec![],
+            false,
+        );
 
         assert_eq!(
             response,
@@ -254,7 +277,7 @@ mod tests {
         let dir = TestFactoryDir::new();
         config_repository(&dir, &some_config());
 
-        let response = run(&client(&dir), "  ".to_string(), None, vec![]);
+        let response = run(&client(&dir), "  ".to_string(), None, vec![], false);
 
         assert_eq!(
             response,
@@ -275,6 +298,7 @@ mod tests {
             "Add due dates".to_string(),
             Some("Due Dates".to_string()),
             vec![],
+            false,
         );
 
         assert_eq!(

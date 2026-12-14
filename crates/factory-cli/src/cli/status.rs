@@ -416,6 +416,7 @@ mod tests {
                 number: None,
                 title: None,
                 title_pending: false,
+                auto_build: false,
                 description: "Add due dates".to_string(),
                 phase: "building".to_string(),
                 blocked: None,

@@ -83,9 +83,17 @@ impl Transport for HttpTransport {
                 };
                 self.send::<InitView>(self.request("POST", "/projects"), Some(&request))
             }
-            Command::Add { description, slug } => self.send::<TaskView>(
+            Command::Add {
+                description,
+                slug,
+                auto_build,
+            } => self.send::<TaskView>(
                 self.on_project("POST", project, "/tasks"),
-                Some(&AddRequest { description, slug }),
+                Some(&AddRequest {
+                    description,
+                    slug,
+                    auto_build: Some(auto_build),
+                }),
             ),
             Command::Plan { task } => self.send::<TaskView>(on(&task, "/plan"), NO_BODY),
             Command::Build { task } => self.send::<TaskView>(on(&task, "/build"), NO_BODY),
@@ -1064,6 +1072,7 @@ mod tests {
                 let add = Command::Add {
                     description: "Add due dates".to_string(),
                     slug: None,
+                    auto_build: false,
                 };
                 let commands = commands_on("a-backlog").into_iter().chain([add]);
                 let about_project = [Query::Config, Query::List { waiting: false }];
@@ -1301,6 +1310,7 @@ mod tests {
     ) -> Vec<Result<Reply, CliError>> {
         let settled = |task: TaskView| TaskView {
             title_pending: false,
+            auto_build: false,
             ..task
         };
         replies
@@ -1336,6 +1346,7 @@ mod tests {
             .map(|(index, reply)| match reply {
                 Ok(Reply::Task(task)) if indices.contains(&index) => Ok(Reply::Task(TaskView {
                     title_pending: true,
+                    auto_build: false,
                     ..task
                 })),
                 other => other,
@@ -1351,6 +1362,7 @@ mod tests {
             Command::Add {
                 description: "Add due dates".to_string(),
                 slug: None,
+                auto_build: false,
             },
             Command::Edit {
                 task: task("a-backlog"),

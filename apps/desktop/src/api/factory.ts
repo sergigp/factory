@@ -112,6 +112,8 @@ export interface Task {
   title?: string;
   /** Whether the title agent is making the title now; absent from older servers. */
   title_pending?: boolean;
+  /** Its plan goes to building without approval. */
+  readonly auto_build: boolean;
   description: string;
   phase: Phase;
   blocked?: string;
@@ -447,7 +449,7 @@ export interface LogListener {
 export interface Factory {
   board(): Promise<ProjectBoard[]>;
   task(project: string, slug: string): Promise<TaskDetail>;
-  add(project: string, description: string, slug: string | undefined): Promise<Task>;
+  add(project: string, description: string, slug: string | undefined, autoBuild: boolean): Promise<Task>;
   /** Rewrites the description of a backlog task; the factory makes its title again. */
   edit(project: string, slug: string, description: string): Promise<void>;
   plan(project: string, slug: string): Promise<void>;

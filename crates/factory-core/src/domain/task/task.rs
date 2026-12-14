@@ -50,6 +50,7 @@ pub(crate) const ANSWERED: &str = "answered";
 pub(crate) const EDITED: &str = "edited";
 const PULL_REQUEST_CLOSED: &str = "pull request closed";
 const ROUND_CAP_REACHED: &str = "round cap reached";
+pub(crate) const AUTO_BUILD: &str = "auto build";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -118,6 +119,10 @@ pub struct Task {
     /// the start-up backfill fills it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<TaskUsage>,
+    /// Chosen at creation: a plan that passes its gate goes to building
+    /// without approval.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_build: bool,
 }
 
 impl Task {
@@ -154,7 +159,13 @@ impl Task {
             follow_up_of: None,
             pull_request_status: None,
             usage: Some(TaskUsage::default()),
+            auto_build: false,
         }
+    }
+
+    /// Not a move: set once by the creator, right after `create`.
+    pub fn with_auto_build(self, auto_build: bool) -> Self {
+        Self { auto_build, ..self }
     }
 
     /// The time of the latest history entry moving it into closed or

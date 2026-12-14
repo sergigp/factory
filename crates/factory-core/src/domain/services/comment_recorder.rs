@@ -268,7 +268,7 @@ impl CommentRecorder {
     ) -> Result<TaskSlug, CommentError> {
         let created = self
             .creator
-            .create(slug.clone(), description)?
+            .create(slug.clone(), description, false)?
             .as_follow_up_of(parent.clone());
         self.tasks.save(&created)?;
         Ok(slug)

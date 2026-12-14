@@ -74,7 +74,11 @@ const MISSING_COMPLEXITY_REASON: &str = "--complexity needs --complexity-reason"
 pub(super) fn execute(services: &Services, command: Command) -> Result<Reply, ApiError> {
     match command {
         Command::Init => init(services),
-        Command::Add { description, slug } => add(services, description, slug),
+        Command::Add {
+            description,
+            slug,
+            auto_build,
+        } => add(services, description, slug, auto_build),
         Command::Plan { task } => {
             on_task(task, |slug| shown(services, services.planner.plan(slug)?))
         }
@@ -153,14 +157,19 @@ fn init(services: &Services) -> Result<Reply, ApiError> {
 
 /// Creation is serialised on its own lock, since the slug may not exist
 /// yet; the creator takes it.
-fn add(services: &Services, description: String, slug: Option<String>) -> Result<Reply, ApiError> {
+fn add(
+    services: &Services,
+    description: String,
+    slug: Option<String>,
+    auto_build: bool,
+) -> Result<Reply, ApiError> {
     let description = TaskDescription::new(description)?;
     let slug = match slug {
         Some(slug) => TaskSlug::new(slug)?,
         None => TaskSlug::from_description(&description)
             .map_err(|error| ValidationError(format!("{error}; pass --slug")))?,
     };
-    let task = services.creator.add(slug, description)?;
+    let task = services.creator.add(slug, description, auto_build)?;
     Ok(shown(services, task)?.into())
 }
 

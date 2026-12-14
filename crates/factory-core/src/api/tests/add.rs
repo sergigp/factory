@@ -23,6 +23,7 @@ fn it_should_add_a_task() {
     let command = Command::Add {
         description: "Add due dates".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     let response = api(&dir).execute(&here(&dir), command);
@@ -42,6 +43,7 @@ fn it_should_ask_for_a_slug_if_none_can_be_derived() {
     let command = Command::Add {
         description: "123 !!!".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     let response = api(&dir).execute(&here(&dir), command);
@@ -202,6 +204,7 @@ fn it_should_add_a_task_in_a_project_that_is_not_ready() {
     let command = Command::Add {
         description: "Add due dates".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     let response = api(&dir).execute(&here(&dir), command);
@@ -221,6 +224,7 @@ fn it_should_start_a_new_task_with_zero_usage() {
     let command = Command::Add {
         description: "Add due dates".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     api(&dir).execute(&here(&dir), command).unwrap();
@@ -267,5 +271,6 @@ fn add_command() -> Command {
     Command::Add {
         description: "Add due dates".to_string(),
         slug: Some("new-one".to_string()),
+        auto_build: false,
     }
 }

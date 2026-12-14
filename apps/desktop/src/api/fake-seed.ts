@@ -568,6 +568,7 @@ function seeded(task: Partial<Task> & Pick<Task, "slug" | "description" | "phase
       number: undefined,
       title: undefined,
       title_pending: false,
+      auto_build: false,
       blocked: undefined,
       failed_gates: 0,
       failed_checks: undefined,

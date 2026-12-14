@@ -81,7 +81,7 @@ const ROUND_CAPS: Partial<Record<Phase, number>> = { planning: 2, building: 2, v
 const CLOCKED_PHASES: Phase[] = ["planning", "building", "verification", "publishing", "revise"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
-export function createTask(description: string, slug: string | undefined, taken: string[], now: Date, number?: number): FakeTask {
+export function createTask(description: string, slug: string | undefined, taken: string[], now: Date, number?: number, autoBuild = false): FakeTask {
   const text = description.trim();
   if (text === "") {
     throw new Refusal("task description must not be empty");
@@ -99,6 +99,7 @@ export function createTask(description: string, slug: string | undefined, taken:
     title: undefined,
     title_pending: false,
     description: text,
+    auto_build: autoBuild,
     phase: "backlog",
     blocked: undefined,
     failed_gates: 0,

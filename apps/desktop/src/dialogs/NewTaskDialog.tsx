@@ -54,7 +54,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
     const done = await app.act(async () => {
       const referenced = referencedImages(description, images);
       const names = referenced.map((image) => image.name);
-      const task = await addTask(factory, app.project, textForNaming(description, names));
+      const task = await addTask(factory, app.project, textForNaming(description, names), false);
       const missing = (missed: Missed) => (error: unknown) => {
         setAdded({ task, missed });
         throw error;

@@ -50,6 +50,7 @@ export const WireTask = z.object({
   title: absentWhenNull(z.string()),
   title_pending: z.boolean().optional(),
   description: z.string(),
+  auto_build: z.boolean().default(false),
   phase: WirePhase,
   blocked: absentWhenNull(z.string()),
   failed_gates: z.number(),

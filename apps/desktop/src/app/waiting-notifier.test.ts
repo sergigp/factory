@@ -520,6 +520,7 @@ function task(changes: Partial<Task>): Task {
     number: undefined,
     title: undefined,
     description: "Add tags",
+    auto_build: false,
     phase: "planning",
     blocked: undefined,
     failed_gates: 0,

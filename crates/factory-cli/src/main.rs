@@ -131,11 +131,12 @@ fn execute(cli: Cli) -> Result<ExitCode, CliError> {
         Commands::Add {
             description,
             slug,
+            auto_build,
             images,
         } => terse(
             json,
             "added",
-            &add::run(&client, description, slug, images)?,
+            &add::run(&client, description, slug, images, auto_build)?,
             &console,
         ),
         Commands::Edit { task, description } => terse(

@@ -106,6 +106,10 @@ pub enum Commands {
         /// from the description when omitted.
         #[arg(long)]
         slug: Option<String>,
+        /// Build it once its plan passes, without waiting for your
+        /// approval of the plan.
+        #[arg(long)]
+        auto_build: bool,
         /// An image for the agents (PNG, JPEG, GIF, WebP). Repeat it.
         #[arg(long = "image", value_name = "PATH")]
         images: Vec<PathBuf>,

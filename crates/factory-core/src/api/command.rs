@@ -13,6 +13,9 @@ pub enum Command {
     Add {
         description: String,
         slug: Option<String>,
+        /// Whether its plan goes to building without approval.
+        #[serde(default)]
+        auto_build: bool,
     },
     /// Move a backlog task to planning.
     Plan { task: String },
@@ -199,6 +202,7 @@ mod tests {
             Command::Add {
                 description: "Add due dates".to_string(),
                 slug: None,
+                auto_build: false,
             },
             Command::Edit {
                 task: "add-due-dates".to_string(),
@@ -224,6 +228,7 @@ mod tests {
             Command::Add {
                 description: "Add due dates".to_string(),
                 slug: None,
+                auto_build: false,
             },
             Command::Watch {
                 task: "add-due-dates".to_string(),
