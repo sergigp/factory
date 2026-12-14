@@ -23,7 +23,7 @@
 
 ## Verification
 
-- [ ] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
-- [ ] Skipped gate, against the real binary with a temporary `FACTORY_HOME` and a scratch git repository whose `[commands] test` is `sleep 2 && true`: run `factory gate <task>` twice on a building task at the same commit; the second returns in well under 2 seconds and its JSON shows `build`/`test`/`lint` passing with a detail naming the commit and `building`; commit a change and the third runs `test` again.
-- [ ] Slot wait, same setup: start `factory heavy <task-a> -- sleep 5` in the background, then `factory heavy <task-b> -- true`; while the first runs, `factory status <task-b> --json` shows `"queued_for_slot": true` and stderr of the second has the waiting line; after it ends, task B's run completes and `queued_for_slot` is false.
-- [ ] Verification brief, same setup: after a green building gate, move the task to verification and run `factory instructions <task>`; the line after `Worktree:` names the full commit and `building`.
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] Skipped gate, against the real binary with a temporary `FACTORY_HOME` and a scratch git repository whose `[commands] test` is `sleep 2 && true`: run `factory gate <task>` twice on a building task at the same commit; the second returns in well under 2 seconds and its JSON shows `build`/`test`/`lint` passing with a detail naming the commit and `building`; commit a change and the third runs `test` again.
+- [x] Slot wait, same setup: start `factory heavy <task-a> -- sleep 5` in the background, then `factory heavy <task-b> -- true`; while the first runs, `factory status <task-b> --json` shows `"queued_for_slot": true` and stderr of the second has the waiting line; after it ends, task B's run completes and `queued_for_slot` is false.
+- [x] Verification brief, same setup: after a green building gate, move the task to verification and run `factory instructions <task>`; the line after `Worktree:` names the full commit and `building`.
