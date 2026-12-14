@@ -11,8 +11,8 @@ pub enum FindingError {
     NotInVerification(Phase),
     #[error("finding '{0}' not found")]
     NotFound(FindingId),
-    #[error("a finding cannot be recorded as to-fix: only a human's decision makes it so")]
-    RecordedAsToFix,
+    #[error("a finding cannot be recorded as {0}: only a human's decision makes it so")]
+    RecordedAsToFix(FindingStatus),
     #[error("a finding that needs a decision must come with its risk and a recommendation")]
     MissingAssessment,
     #[error("{id} is {status}, so that decision changes nothing")]
@@ -21,8 +21,8 @@ pub enum FindingError {
         status: FindingStatus,
     },
     #[error(
-        "{id} is {status}; only a finding a human decided to fix, or a plan gap the plan now \
-         closes, can be marked fixed"
+        "{id} is {status}; only a finding a human decided to fix or amend, or a plan gap the \
+         plan now closes, can be marked fixed"
     )]
     NotToFix {
         id: FindingId,
@@ -45,7 +45,7 @@ impl Coded for FindingError {
         match self {
             Self::NotInVerification(_) => ErrorCode::NotInVerification,
             Self::NotFound(_) => ErrorCode::FindingNotFound,
-            Self::RecordedAsToFix => ErrorCode::RecordedAsToFix,
+            Self::RecordedAsToFix(_) => ErrorCode::RecordedAsToFix,
             Self::MissingAssessment => ErrorCode::MissingAssessment,
             Self::NothingToDecide { .. } => ErrorCode::NothingToDecide,
             Self::NotToFix { .. } => ErrorCode::NotToFix,
@@ -69,7 +69,7 @@ mod tests {
         let codes: Vec<ErrorCode> = [
             FindingError::NotInVerification(Phase::Building),
             FindingError::NotFound(id()),
-            FindingError::RecordedAsToFix,
+            FindingError::RecordedAsToFix(FindingStatus::ToFix),
             FindingError::MissingAssessment,
             FindingError::NothingToDecide {
                 id: id(),

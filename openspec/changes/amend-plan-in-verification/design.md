@@ -10,6 +10,7 @@
 - Storage: `findings.json` may hold `to-amend` / `amend`; existing files read unchanged; no route changes. Out of scope: auto-approving revised plans, lightweight plans; the playbooks' own text (sergigp/factory-playbooks#5).
 - Assumptions: the status word `to-amend`; desktop labels "Amend plan" (from the brief), the plan-again and to-amend chip wordings; amend refused in revise.
 - Risk: an agent may "amend" a binding detail; `verify.md` keeps the rule that a binding change is a plan gap.
+- Decided while building: `FindingError::RecordedAsToFix` carries the refused status, not a unit variant, so the message can name `to-amend`.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -93,6 +94,8 @@ impl Finding {
 // crates/factory-core/src/domain/finding/errors.rs
 pub enum FindingError {
     // … existing variants …
+    /// Code `recorded-as-to-fix`; carries the status refused.
+    RecordedAsToFix(FindingStatus),
     /// Code `plan-not-allowed`, like PlanNotAllowed.
     AmendNotAllowed(Phase),
 }

@@ -34,12 +34,14 @@ pub struct Finding {
 
 impl Finding {
     /// An agent records what it found. Which status a finding gets is the
-    /// playbook's decision, except to-fix, which only a human's decision
-    /// gives. A finding left for a human must say what is at stake.
+    /// playbook's decision, except to-fix and to-amend, which only a
+    /// human's decision gives. A finding left for a human must say what is at stake.
     pub fn record(id: FindingId, draft: FindingDraft) -> Result<Self, FindingError> {
         let risk = given(draft.risk);
         match draft.status {
-            FindingStatus::ToFix => return Err(FindingError::RecordedAsToFix),
+            status @ (FindingStatus::ToFix | FindingStatus::ToAmend) => {
+                return Err(FindingError::RecordedAsToFix(status));
+            }
             FindingStatus::NeedsDecision if risk.is_none() || draft.recommendation.is_none() => {
                 return Err(FindingError::MissingAssessment);
             }
@@ -117,10 +119,13 @@ impl Finding {
         Ok(Self { status, ..self })
     }
 
-    /// The agent did the fix a human decided on, or found that the revised
+    /// The agent did the fix or the amendment a human decided on, or found that the revised
     /// plan closes a plan gap.
     pub fn mark_fixed(self) -> Result<Self, FindingError> {
-        if !matches!(self.status, FindingStatus::ToFix | FindingStatus::PlanGap) {
+        if !matches!(
+            self.status,
+            FindingStatus::ToFix | FindingStatus::ToAmend | FindingStatus::PlanGap
+        ) {
             return Err(FindingError::NotToFix {
                 id: self.id,
                 status: self.status,

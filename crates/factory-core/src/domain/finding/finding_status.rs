@@ -61,7 +61,10 @@ impl FindingStatus {
     pub fn is_open(self) -> bool {
         matches!(
             self,
-            FindingStatus::NeedsDecision | FindingStatus::ToFix | FindingStatus::PlanGap
+            FindingStatus::NeedsDecision
+                | FindingStatus::ToFix
+                | FindingStatus::ToAmend
+                | FindingStatus::PlanGap
         )
     }
 }
