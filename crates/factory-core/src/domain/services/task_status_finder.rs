@@ -14,7 +14,9 @@ use crate::domain::task::task_status::TaskStatus;
 use crate::infrastructure::repositories::file_attachment_repository::AttachmentRepository;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_green_gate_repository::GreenGateRepository;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
+use crate::infrastructure::shared::heavy_slots::HeavySlotRepository;
 
 pub struct TaskStatusFinder {
     lister: TaskLister,
@@ -24,6 +26,8 @@ pub struct TaskStatusFinder {
     findings: Arc<dyn FindingRepository>,
     attachments: Arc<dyn AttachmentRepository>,
     comments: Arc<dyn CommentRepository>,
+    green_gates: Arc<dyn GreenGateRepository>,
+    slots: Arc<dyn HeavySlotRepository>,
 }
 
 impl TaskStatusFinder {
@@ -35,6 +39,8 @@ impl TaskStatusFinder {
         findings: Arc<dyn FindingRepository>,
         attachments: Arc<dyn AttachmentRepository>,
         comments: Arc<dyn CommentRepository>,
+        green_gates: Arc<dyn GreenGateRepository>,
+        slots: Arc<dyn HeavySlotRepository>,
     ) -> Self {
         Self {
             lister,
@@ -44,6 +50,8 @@ impl TaskStatusFinder {
             findings,
             attachments,
             comments,
+            green_gates,
+            slots,
         }
     }
 }
@@ -78,6 +86,8 @@ impl TaskStatusFinderApi for TaskStatusFinder {
             review_round_cap,
             comments_waiting,
             decision_step,
+            green_gate: None,
+            queued_for_slot: false,
         })
     }
 }

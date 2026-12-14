@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::finding::finding::Finding;
+use crate::domain::gate::check::Check;
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
 use crate::domain::task::errors::TaskError;
@@ -11,11 +12,14 @@ use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
+use crate::infrastructure::repositories::file_green_gate_repository::GreenGateRepository;
 use crate::infrastructure::repositories::file_question_repository::QuestionRepository;
 use crate::infrastructure::repositories::git_worktree_repository::WorktreeRepository;
 use crate::infrastructure::repositories::github_pull_request_repository::PullRequestRepository;
 use crate::infrastructure::repositories::shell_check_runner::CheckRunner;
 use crate::infrastructure::repositories::toml_config_repository::ConfigRepository;
+use crate::infrastructure::shared::clock::Clock;
+use crate::infrastructure::shared::heavy_slots::HeavySlotRepository;
 
 const WORK_COMMITTED: &str = "work committed";
 const FINDINGS_SETTLED: &str = "findings settled";
@@ -33,6 +37,9 @@ pub struct GateChecker {
     findings: Arc<dyn FindingRepository>,
     questions: Arc<dyn QuestionRepository>,
     comments: Arc<dyn CommentRepository>,
+    green_gates: Arc<dyn GreenGateRepository>,
+    slots: Arc<dyn HeavySlotRepository>,
+    clock: Arc<dyn Clock>,
 }
 
 impl GateChecker {
@@ -44,6 +51,9 @@ impl GateChecker {
         findings: Arc<dyn FindingRepository>,
         questions: Arc<dyn QuestionRepository>,
         comments: Arc<dyn CommentRepository>,
+        green_gates: Arc<dyn GreenGateRepository>,
+        slots: Arc<dyn HeavySlotRepository>,
+        clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             configs,
@@ -53,6 +63,9 @@ impl GateChecker {
             findings,
             questions,
             comments,
+            green_gates,
+            slots,
+            clock,
         }
     }
 }
@@ -75,7 +88,8 @@ impl GateCheckerApi for GateChecker {
             _ => return Ok(GateReport::new(vec![])),
         };
         let answered = self.questions_answered(&task.slug)?;
-        Ok(GateReport::new([vec![answered], checks].concat()))
+        let commands = self.command_checks(task)?;
+        Ok(GateReport::new([vec![answered], checks, commands].concat()))
     }
 }
 
@@ -88,26 +102,26 @@ impl GateChecker {
     /// no plan format, so planning's gate is only the declared checks.
     fn declared_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
         let config = self.find_config()?;
-        self.run_checks(task, &config)
+        self.run_declared(task, &config)
     }
 
     fn building_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
         let config = self.find_config()?;
         let committed = self.work_committed(&task.slug, &config)?;
-        Ok([vec![committed], self.run_checks(task, &config)?].concat())
+        Ok([vec![committed], self.run_declared(task, &config)?].concat())
     }
 
     fn verification_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
         let config = self.find_config()?;
         let committed = self.work_committed(&task.slug, &config)?;
         let settled = self.findings_settled(&task.slug)?;
-        Ok([vec![committed, settled], self.run_checks(task, &config)?].concat())
+        Ok([vec![committed, settled], self.run_declared(task, &config)?].concat())
     }
 
     fn publishing_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
         let config = self.find_config()?;
         let open = self.pull_request_open(&task.slug)?;
-        Ok([vec![open], self.run_checks(task, &config)?].concat())
+        Ok([vec![open], self.run_declared(task, &config)?].concat())
     }
 
     fn revise_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
@@ -117,7 +131,7 @@ impl GateChecker {
         let settled = self.findings_settled(&task.slug)?;
         Ok([
             vec![pushed, answered, settled],
-            self.run_checks(task, &config)?,
+            self.run_declared(task, &config)?,
         ]
         .concat())
     }
@@ -243,11 +257,24 @@ impl GateChecker {
         })
     }
 
-    /// Runs the commands the project declared for the task's phase, in the
+    /// Runs the checks the project declared for the task's phase, in the
     /// task's worktree.
-    fn run_checks(&self, task: &Task, config: &FactoryConfig) -> Result<Vec<GateCheck>, TaskError> {
-        config
-            .checks_for(task.phase, &task.slug)
+    fn run_declared(
+        &self,
+        task: &Task,
+        config: &FactoryConfig,
+    ) -> Result<Vec<GateCheck>, TaskError> {
+        self.run(task, &config.declared_checks_for(task.phase, &task.slug))
+    }
+
+    /// The build, the tests and the lint of the phase.
+    fn command_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
+        let config = self.find_config()?;
+        self.run(task, &config.command_checks_for(task.phase, &task.slug))
+    }
+
+    fn run(&self, task: &Task, checks: &[Check]) -> Result<Vec<GateCheck>, TaskError> {
+        checks
             .iter()
             .map(|check| {
                 let run = self.check_runner.run(&task.slug, check)?;

@@ -1,6 +1,7 @@
 use super::next_step::NextStep;
 use super::task_summary::TaskSummary;
 use crate::domain::attachment::attachment::Attachment;
+use crate::domain::gate::green_gate::GreenGate;
 use crate::domain::playbook::errors::PlaybookError;
 use crate::domain::playbook::playbook::Playbook;
 use crate::domain::worktree::branch_changes::BranchChanges;
@@ -29,4 +30,8 @@ pub struct TaskStatus {
     /// The step that resumes the task, when only a human's decision on its
     /// findings can.
     pub decision_step: Option<NextStep>,
+    /// The last gate that passed with its commands, if any.
+    pub green_gate: Option<GreenGate>,
+    /// Whether a gate or `factory heavy` of the task waits for a slot.
+    pub queued_for_slot: bool,
 }

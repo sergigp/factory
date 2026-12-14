@@ -7,6 +7,7 @@ use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
+use crate::infrastructure::repositories::file_green_gate_repository::GreenGateRepository;
 
 const PLANNING: &str = include_str!("../../../../../prompts/plan.md");
 const BUILDING: &str = include_str!("../../../../../prompts/build.md");
@@ -18,11 +19,20 @@ const REVISE: &str = include_str!("../../../../../prompts/revise.md");
 pub struct PhaseInstructions {
     finder: TaskFinder,
     comments: Arc<dyn CommentRepository>,
+    green_gates: Arc<dyn GreenGateRepository>,
 }
 
 impl PhaseInstructions {
-    pub fn new(finder: TaskFinder, comments: Arc<dyn CommentRepository>) -> Self {
-        Self { finder, comments }
+    pub fn new(
+        finder: TaskFinder,
+        comments: Arc<dyn CommentRepository>,
+        green_gates: Arc<dyn GreenGateRepository>,
+    ) -> Self {
+        Self {
+            finder,
+            comments,
+            green_gates,
+        }
     }
 }
 

@@ -115,22 +115,25 @@ impl FactoryConfig {
             .map(|plan| plan.replace(TASK, slug.as_str()))
     }
 
-    /// The commands the factory runs before a task may leave the phase:
-    /// the ones declared for the phase, then, where code may have changed
-    /// (building, verification and revise), the build, the tests and the
-    /// lint.
-    pub fn checks_for(&self, phase: Phase, slug: &TaskSlug) -> Vec<Check> {
-        let declared_for_phase = self
-            .phase_config(phase)
+    /// The checks the project declared for the phase, which the factory
+    /// runs before a task may leave it.
+    pub fn declared_checks_for(&self, phase: Phase, slug: &TaskSlug) -> Vec<Check> {
+        self.phase_config(phase)
             .into_iter()
             .flat_map(|config| &config.checks)
-            .map(|(name, command)| Check::new(name, command));
+            .map(|(name, command)| Check::new(name, command).for_task(slug))
+            .collect()
+    }
+
+    /// The build, the tests and the lint, where code may have changed
+    /// (building, verification and revise).
+    pub fn command_checks_for(&self, phase: Phase, slug: &TaskSlug) -> Vec<Check> {
         let commands = match phase {
             Phase::Building | Phase::Verification | Phase::Revise => self.command_checks(),
             _ => vec![],
         };
-        declared_for_phase
-            .chain(commands)
+        commands
+            .into_iter()
             .map(|check| check.for_task(slug))
             .collect()
     }

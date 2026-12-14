@@ -24,6 +24,7 @@ pub mod finding_fixed;
 pub mod finding_list;
 pub mod fzf_picker;
 pub mod gate;
+pub mod heavy;
 pub mod history;
 pub mod http_transport;
 pub mod image_file;
@@ -327,6 +328,19 @@ pub enum Commands {
     /// Check the gate of the task's current phase without moving the task.
     #[command(hide = true)]
     Gate { task: String },
+    /// Run a long, CPU-heavy command in a heavy-work slot (for agents).
+    ///
+    /// Runs `<program> [args…]` here, holding one slot of this machine's
+    /// pool, which the gates share: it waits while every slot is held, and
+    /// exits with the program's status. The pool's size is `heavy_slots` in
+    /// `server.toml`. It never goes through a factory server.
+    #[command(hide = true)]
+    Heavy {
+        task: String,
+        /// The program and its arguments, after `--`.
+        #[arg(last = true, required = true, value_name = "COMMAND")]
+        command: Vec<String>,
+    },
     /// Move a task on its outcome (for agents).
     ///
     /// Act on the reported outcome: check the gate and move the task.

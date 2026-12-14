@@ -5,6 +5,7 @@ pub mod claude_session_log_repository;
 pub mod file_attachment_repository;
 pub mod file_comment_repository;
 pub mod file_finding_repository;
+pub mod file_green_gate_repository;
 pub mod file_plan_repository;
 pub mod file_playbook_repository;
 pub mod file_project_repository;

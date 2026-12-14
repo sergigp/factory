@@ -41,6 +41,7 @@ use crate::views::config_view::ConfigView;
 use crate::views::finding_view::FindingListView;
 use crate::views::followed_log_view::FollowedLogView;
 use crate::views::gate_view::GateView;
+use crate::views::green_gate_view::GreenGateView;
 use crate::views::history_view::HistoryView;
 use crate::views::instructions_view::InstructionsView;
 use crate::views::log_view::{LogListView, LogView};
@@ -201,6 +202,8 @@ fn status(services: &Services, task: String) -> Result<TaskView, ApiError> {
         playbook_problem,
         review_round_cap: status.review_round_cap,
         comments_waiting: status.comments_waiting,
+        green_gate: status.green_gate.map(GreenGateView::from),
+        queued_for_slot: status.queued_for_slot,
         ..status.summary.into()
     };
     Ok(match status.decision_step {

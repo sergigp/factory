@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use anyhow::Context;
+use factory_core::wiring::DEFAULT_HEAVY_SLOTS;
 use serde::Deserialize;
 
 /// The server's configuration file, in the factory's home.
@@ -38,6 +39,9 @@ pub struct ServerConfig {
     /// and `localhost`: the machine's name on the tailnet. Without the
     /// port.
     pub allowed_hosts: Vec<String>,
+    /// Gates and `factory heavy` runs that may run their commands at once
+    /// on the machine. 0 refused.
+    pub heavy_slots: usize,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -53,6 +57,7 @@ impl Default for ServerConfig {
             pass_interval_secs: DEFAULT_PASS_INTERVAL_SECS,
             allowed_origins: Vec::new(),
             allowed_hosts: Vec::new(),
+            heavy_slots: DEFAULT_HEAVY_SLOTS,
         }
     }
 }
@@ -282,6 +287,7 @@ mod tests {
             pass_interval_secs: 10,
             allowed_origins: vec![],
             allowed_hosts: vec![],
+            heavy_slots: 1,
         }
     }
 }

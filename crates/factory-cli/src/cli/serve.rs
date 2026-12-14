@@ -17,7 +17,9 @@ pub fn run(listen: Vec<SocketAddr>, allow_all_interfaces: bool) -> Result<(), Cl
     let addresses = ListenAddresses::new(listen, allow_all_interfaces)?;
     let config = ServerConfig::find(&factory_home())?;
     let server = server::start_as_process(&addresses, &config, |agents| {
-        Api::over(Arc::new(MachineWiring::hosting(agents.clone())))
+        Api::over(Arc::new(
+            MachineWiring::hosting(agents.clone()).with_heavy_slots(config.heavy_slots),
+        ))
     })?;
     server
         .addresses()
