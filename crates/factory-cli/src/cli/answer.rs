@@ -727,7 +727,7 @@ mod tests {
             Err(CliError::new(
                 ErrorCode::DecisionsPending,
                 "F2, F3 wait(s) for a decision: factory answer add-due-dates \
-                 F2=<fix|leave|plan> F3=<fix|leave|plan>"
+                 F2=<fix|leave|plan|amend> F3=<fix|leave|plan|amend>"
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);
@@ -751,7 +751,7 @@ mod tests {
             response,
             Err(CliError::new(
                 ErrorCode::DecisionsPending,
-                "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan>"
+                "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan|amend>"
             ))
         );
         assert_eq!(tasks.list().unwrap(), vec![waiting_on_decisions()]);

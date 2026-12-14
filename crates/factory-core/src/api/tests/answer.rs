@@ -178,7 +178,7 @@ fn it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait()
         response,
         Err(ApiError::new(
             ErrorCode::DecisionsPending,
-            "F2 wait(s) for a decision: factory answer add-due-dates F2=<fix|leave|plan>"
+            "F2 wait(s) for a decision: factory answer add-due-dates F2=<fix|leave|plan|amend>"
         ))
     );
     assert_eq!(tasks.list().unwrap(), vec![working]);

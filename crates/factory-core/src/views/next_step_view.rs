@@ -32,11 +32,11 @@ pub fn next_step_commands(steps: &[NextStep]) -> Vec<String> {
     steps.iter().map(next_step_command).collect()
 }
 
-/// `factory answer <slug> F1=<fix|leave|plan> F2=<fix|leave|plan>`.
+/// `factory answer <slug> F1=<fix|leave|plan|amend> F2=<fix|leave|plan|amend>`.
 fn decide_command(slug: &TaskSlug, findings: &[FindingId]) -> String {
     let decisions: Vec<String> = findings
         .iter()
-        .map(|id| format!("{id}=<fix|leave|plan>"))
+        .map(|id| format!("{id}=<fix|leave|plan|amend>"))
         .collect();
     format!("factory answer {slug} {}", decisions.join(" "))
 }
@@ -101,7 +101,7 @@ mod tests {
 
         assert_eq!(
             next_step_command(&step),
-            "factory answer add-due-dates F1=<fix|leave|plan> F3=<fix|leave|plan>"
+            "factory answer add-due-dates F1=<fix|leave|plan|amend> F3=<fix|leave|plan|amend>"
         );
     }
 
