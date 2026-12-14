@@ -73,7 +73,7 @@ mod tests {
             [
                 Err(CliError::new(
                     ErrorCode::NotToFix,
-                    "F2 is needs-decision; only a finding a human decided to fix, or a plan gap \
+                    "F2 is needs-decision; only a finding a human decided to fix or amend, or a plan gap \
                      the plan now closes, can be marked fixed"
                 )),
                 Err(CliError::new(

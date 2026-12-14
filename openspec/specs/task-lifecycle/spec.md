@@ -298,7 +298,7 @@ Every task view SHALL carry `next_steps`, the full commands legal for the task n
 
 #### Scenario: Findings await a decision
 - **WHEN** a task is blocked in `verification` and findings F2 and F3 need a decision
-- **THEN** `factory status` shows the single next step `factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>`
+- **THEN** `factory status` shows the single next step `factory answer add-due-dates F2=<fix|leave|plan|amend> F3=<fix|leave|plan|amend>`
 
 ### Requirement: History
 The system SHALL append one history entry for every move and every in-phase event, with `at` (RFC 3339), `event`, `from`, `to` (equal when the task stayed) and `note` (nullable). Events SHALL be `created`, `edited`, `started`, `approved`, `auto build`, `feedback`, `reported <outcome>`, `needs-human`, `gate failed`, `done`, `plan-gap`, `answered`, `decided`, `agent started`, `agent stalled`, `worktree missing`, `closed`, `cancelled`, and those of `pull-request-review`: `revise`, `rebased`, `round cap reached`, `route auto`, `route human`, `comment <id> <outcome>`, `ready to merge`, `merge postponed`, `merge failed`, `merged`, `merged outside` and `pull request closed`.

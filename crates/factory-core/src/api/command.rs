@@ -188,7 +188,7 @@ pub struct FindingInput {
     /// fixed, needs-decision, plan-gap or left.
     pub status: String,
     pub risk: Option<String>,
-    /// fix, leave or plan.
+    /// fix, leave, plan or amend.
     pub recommendation: Option<String>,
 }
 

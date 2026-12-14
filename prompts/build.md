@@ -56,8 +56,9 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Commit, do not push, and do not open a pull request.** Publishing does both.
 - **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
-- **Stay inside the phase.** Never rewrite the plan to fit the code. A plan that is
-  wrong is a plan gap.
+- **Stay inside the phase.** Correct the plan only as the playbook allows, each
+  correction recorded as a `Decided while building` line. Never work around a plan
+  gap: a plan that is wrong about what the program should do is one.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
   config to get through the gate.
 - If the playbook names a slash command you cannot run, read that command's file and

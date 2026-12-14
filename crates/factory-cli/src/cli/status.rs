@@ -941,7 +941,7 @@ mod tests {
             (view.next_steps, view.findings_awaiting_decision),
             (
                 vec![
-                    "factory answer add-due-dates F2=<fix|leave|plan> F3=<fix|leave|plan>"
+                    "factory answer add-due-dates F2=<fix|leave|plan|amend> F3=<fix|leave|plan|amend>"
                         .to_string()
                 ],
                 2

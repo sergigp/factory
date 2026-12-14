@@ -51,8 +51,8 @@ impl TaskAnswerer {
 
 pub trait TaskAnswererApi: Send + Sync {
     /// A human answers a task: its questions by id, the findings of
-    /// verification by id (fix, leave, or change the plan), and anything
-    /// else in their own words. Nothing is recorded if any answer or
+    /// verification by id (fix, leave, plan again or amend the plan), and
+    /// anything else in their own words. Nothing is recorded if any answer or
     /// decision is not valid.
     ///
     /// A blocked task resumes in the same phase with its rounds reset, once

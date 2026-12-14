@@ -283,7 +283,7 @@ mod tests {
             [
                 ApiError::new(
                     ErrorCode::DecisionsPending,
-                    "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan>"
+                    "F1 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan|amend>"
                 ),
                 ApiError::new(ErrorCode::QuestionNotFound, "question 'Q1' not found"),
                 ApiError::new(ErrorCode::FindingNotFound, "finding 'F1' not found"),

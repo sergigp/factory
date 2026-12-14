@@ -160,8 +160,8 @@ mod tests {
         assert_eq!(
             messages,
             [
-                "F1, F2 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan> \
-                 F2=<fix|leave|plan>",
+                "F1, F2 wait(s) for a decision: factory answer add-due-dates F1=<fix|leave|plan|amend> \
+                 F2=<fix|leave|plan|amend>",
                 "Q1, Q3 wait(s) for an answer: factory answer add-due-dates Q1=<answer> \
                  Q3=<answer>",
             ]

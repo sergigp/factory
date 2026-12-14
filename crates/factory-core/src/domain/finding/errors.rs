@@ -11,8 +11,8 @@ pub enum FindingError {
     NotInVerification(Phase),
     #[error("finding '{0}' not found")]
     NotFound(FindingId),
-    #[error("a finding cannot be recorded as to-fix: only a human's decision makes it so")]
-    RecordedAsToFix,
+    #[error("a finding cannot be recorded as {0}: only a human's decision makes it so")]
+    RecordedAsToFix(FindingStatus),
     #[error("a finding that needs a decision must come with its risk and a recommendation")]
     MissingAssessment,
     #[error("{id} is {status}, so that decision changes nothing")]
@@ -21,8 +21,8 @@ pub enum FindingError {
         status: FindingStatus,
     },
     #[error(
-        "{id} is {status}; only a finding a human decided to fix, or a plan gap the plan now \
-         closes, can be marked fixed"
+        "{id} is {status}; only a finding a human decided to fix or amend, or a plan gap the \
+         plan now closes, can be marked fixed"
     )]
     NotToFix {
         id: FindingId,
@@ -30,6 +30,8 @@ pub enum FindingError {
     },
     #[error("a task in {0} cannot go back to planning; decide fix or leave, or record a follow-up")]
     PlanNotAllowed(Phase),
+    #[error("a task in {0} cannot amend its plan; decide fix or leave, or record a follow-up")]
+    AmendNotAllowed(Phase),
     #[error(transparent)]
     Validation(#[from] ValidationError),
     #[error(transparent)]
@@ -43,11 +45,11 @@ impl Coded for FindingError {
         match self {
             Self::NotInVerification(_) => ErrorCode::NotInVerification,
             Self::NotFound(_) => ErrorCode::FindingNotFound,
-            Self::RecordedAsToFix => ErrorCode::RecordedAsToFix,
+            Self::RecordedAsToFix(_) => ErrorCode::RecordedAsToFix,
             Self::MissingAssessment => ErrorCode::MissingAssessment,
             Self::NothingToDecide { .. } => ErrorCode::NothingToDecide,
             Self::NotToFix { .. } => ErrorCode::NotToFix,
-            Self::PlanNotAllowed(_) => ErrorCode::PlanNotAllowed,
+            Self::PlanNotAllowed(_) | Self::AmendNotAllowed(_) => ErrorCode::PlanNotAllowed,
             Self::Validation(cause) => cause.code(),
             Self::Task(cause) => cause.code(),
             Self::Infrastructure(_) => ErrorCode::Internal,
@@ -67,7 +69,7 @@ mod tests {
         let codes: Vec<ErrorCode> = [
             FindingError::NotInVerification(Phase::Building),
             FindingError::NotFound(id()),
-            FindingError::RecordedAsToFix,
+            FindingError::RecordedAsToFix(FindingStatus::ToFix),
             FindingError::MissingAssessment,
             FindingError::NothingToDecide {
                 id: id(),
@@ -98,6 +100,14 @@ mod tests {
             ]
         );
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len());
+    }
+
+    #[test]
+    fn it_should_refuse_amend_with_the_code_of_plan() {
+        assert_eq!(
+            FindingError::AmendNotAllowed(Phase::Revise).code(),
+            FindingError::PlanNotAllowed(Phase::Revise).code()
+        );
     }
 
     #[test]

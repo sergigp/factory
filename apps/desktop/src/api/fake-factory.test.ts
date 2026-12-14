@@ -278,6 +278,20 @@ it("should send a task back to planning if a finding says the plan must change",
   expect(summary(await find(factory, "priority-levels", "todo-cli"))).toEqual("planning blocked");
 });
 
+it("should keep a task in verification and fix the plan if a finding is decided amend", async () => {
+  const factory = createFakeFactory(onABoardOf(withTwoFindingsToDecide()));
+  const look = async () => [summary(await find(factory, "priority-levels", "todo-cli")), (await settled(factory.task("todo-cli", "priority-levels"))).findings.map((each) => `${each.id}=${each.status}`)];
+
+  await settled(factory.answer("todo-cli", "priority-levels", { questions: {}, findings: { F2: "amend", F4: "leave" }, comment: "" }));
+  const decided = await look();
+  factory.finishAgent("todo-cli", "priority-levels");
+
+  expect([decided, await look()]).toEqual([
+    ["verification agent", ["F2=to-amend", "F4=left"]],
+    ["publishing agent", ["F2=fixed", "F4=left"]],
+  ]);
+});
+
 it("should stop the phase clock while the task is blocked and start it again on the answer", async () => {
   const clock = fakeClock(NOW);
   const factory = createFakeFactory({ projects: [aFakeProject([aFakeTask({ slug: "pin-todos" })])], clock });

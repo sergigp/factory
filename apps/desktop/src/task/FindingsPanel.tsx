@@ -9,7 +9,8 @@ import { InlineCode } from "../ui/InlineCode";
 const DECISIONS: { value: Decision; label: string }[] = [
   { value: "fix", label: "Fix it" },
   { value: "leave", label: "Leave it" },
-  { value: "plan", label: "The code is right, change the plan" },
+  { value: "amend", label: "Amend plan" },
+  { value: "plan", label: "The scope must change, plan again" },
 ];
 
 const STATUS_LABELS: Record<Finding["status"], string> = {
@@ -17,6 +18,7 @@ const STATUS_LABELS: Record<Finding["status"], string> = {
   fixed: "Fixed",
   "needs-decision": "Needs your decision",
   "to-fix": "To fix",
+  "to-amend": "Plan to amend",
   "plan-gap": "Plan must change",
   left: "Left",
 };

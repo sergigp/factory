@@ -34,12 +34,14 @@ pub struct Finding {
 
 impl Finding {
     /// An agent records what it found. Which status a finding gets is the
-    /// playbook's decision, except to-fix, which only a human's decision
-    /// gives. A finding left for a human must say what is at stake.
+    /// playbook's decision, except to-fix and to-amend, which only a
+    /// human's decision gives. A finding left for a human must say what is at stake.
     pub fn record(id: FindingId, draft: FindingDraft) -> Result<Self, FindingError> {
         let risk = given(draft.risk);
         match draft.status {
-            FindingStatus::ToFix => return Err(FindingError::RecordedAsToFix),
+            status @ (FindingStatus::ToFix | FindingStatus::ToAmend) => {
+                return Err(FindingError::RecordedAsToFix(status));
+            }
             FindingStatus::NeedsDecision if risk.is_none() || draft.recommendation.is_none() => {
                 return Err(FindingError::MissingAssessment);
             }
@@ -74,6 +76,9 @@ impl Finding {
             (Decision::Plan, Phase::Review | Phase::Revise) => {
                 Err(FindingError::PlanNotAllowed(phase))
             }
+            (Decision::Amend, Phase::Review | Phase::Revise) => {
+                Err(FindingError::AmendNotAllowed(phase))
+            }
             _ => Ok(()),
         }
     }
@@ -89,8 +94,9 @@ impl Finding {
 
     /// A human decides a finding that was left for them, or overrules one
     /// the agent chose to leave: fix it, which hands it back to the agent;
-    /// leave it, which closes it; or say the plan is what must change, which
-    /// makes it a plan gap.
+    /// leave it, which closes it; say the plan is to be corrected in place,
+    /// which hands it back to the agent too; or say the scope must change,
+    /// which makes it a plan gap.
     pub fn decide(self, decision: Decision) -> Result<Self, FindingError> {
         let status = match (self.status, decision) {
             (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Fix) => {
@@ -98,6 +104,9 @@ impl Finding {
             }
             (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Plan) => {
                 FindingStatus::PlanGap
+            }
+            (FindingStatus::NeedsDecision | FindingStatus::Left, Decision::Amend) => {
+                FindingStatus::ToAmend
             }
             (FindingStatus::NeedsDecision, Decision::Leave) => FindingStatus::Left,
             _ => {
@@ -110,10 +119,13 @@ impl Finding {
         Ok(Self { status, ..self })
     }
 
-    /// The agent did the fix a human decided on, or found that the revised
+    /// The agent did the fix or the amendment a human decided on, or found that the revised
     /// plan closes a plan gap.
     pub fn mark_fixed(self) -> Result<Self, FindingError> {
-        if !matches!(self.status, FindingStatus::ToFix | FindingStatus::PlanGap) {
+        if !matches!(
+            self.status,
+            FindingStatus::ToFix | FindingStatus::ToAmend | FindingStatus::PlanGap
+        ) {
             return Err(FindingError::NotToFix {
                 id: self.id,
                 status: self.status,

@@ -47,13 +47,30 @@ test('a finding decided as "fix" is fixed and the pull request waits for a perso
   await expect(report.getByRole('listitem').filter({ hasText: 'Due dates in the past are accepted' })).toContainText('Fixed')
 })
 
+test('a finding decided as "amend plan" amends the plan and the task goes on to publishing', async ({ page, factory }) => {
+  await approvedTask(factory)
+  await page.goto('/')
+
+  const waiting = page.getByRole('region', { name: 'Needs you' })
+  await waiting.getByRole('button', { name: 'Decide 1 finding' }).click()
+  await page.getByRole('radio', { name: 'Amend plan' }).check()
+  await page.getByRole('button', { name: 'Send decisions, resume verification' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Decisions sent. An agent resumed verification.' })).toBeVisible()
+
+  await expect(waiting.getByText(/^Pull request #\d+ waits for your approval/)).toBeVisible()
+  await waiting.getByRole('button', { name: 'Add due dates' }).click()
+  await page.getByRole('navigation', { name: 'Documents' }).getByRole('button', { name: /^Findings/ }).click()
+  const report = page.getByRole('list', { name: 'Findings of verification' })
+  await expect(report.getByRole('listitem').filter({ hasText: 'Due dates in the past are accepted' })).toContainText('Fixed')
+})
+
 test('a finding decided as "change the plan" sends the task back to planning', async ({ page, factory }) => {
   await approvedTask(factory)
   await page.goto('/')
 
   const waiting = page.getByRole('region', { name: 'Needs you' })
   await waiting.getByRole('button', { name: 'Decide 1 finding' }).click()
-  await page.getByRole('radio', { name: 'The code is right, change the plan' }).check()
+  await page.getByRole('radio', { name: 'The scope must change, plan again' }).check()
   await expect(page.getByText('A plan change sends the task back to Planning.')).toBeVisible()
   await page.getByRole('button', { name: 'Send decisions, plan again' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Decisions sent. The task is back in Planning.' })).toBeVisible()

@@ -2,7 +2,7 @@
 
 **Deliverable:** every finding recorded in the factory with what was done about it;
 fixes committed. **Gate (checked by the binary):** work committed, no finding waiting
-for a decision or for a decided fix, and the build, test and lint commands still pass.
+for a decision or for a decided fix or amend, and the build, test and lint commands still pass.
 
 You must not be the agent that built the code. Start from the plan and the diff, not
 from anything said during building. How the audit is done is the project's business:
@@ -21,8 +21,8 @@ it is in the playbook, not here.
       plan must change. Check, as the playbook says, whether the plan now closes it.
       If it does: `factory finding fixed <task> <id>`. If it does not: report a plan
       gap (step 6) and stop here; do nothing else this round.
-   2. **A finding is `to-fix`**: a human decided. Go to "After a human decided". A
-      round that applies decisions does not audit.
+   2. **A finding is `to-fix` or `to-amend`**: a human decided. Go to "After a
+      human decided". A round that applies decisions does not audit.
    3. **Otherwise**: follow the playbook to audit the implementation. Findings
       already recorded as `fixed` or `left` are settled: do not record them again.
 4. Record every finding the playbook produces, one command each:
@@ -32,7 +32,7 @@ it is in the playbook, not here.
      --category <plan|conventions|correctness|tests> \
      --location <file:line> --summary "<one line>" \
      --status <fixed|needs-decision|plan-gap|left> \
-     [--risk "<what is at stake>" --recommendation <fix|leave|plan>]
+     [--risk "<what is at stake>" --recommendation <fix|leave|plan|amend>]
    ```
 
    Which status a finding gets is the playbook's decision. `needs-decision` needs
@@ -48,9 +48,11 @@ it is in the playbook, not here.
      close the gap. The finding stays open until a later round finds it closed.
    - Findings are `needs-decision`:
      `factory report <task> needs-human --reason "<n> finding(s) need a decision: factory finding list <task>"`.
-     The human decides each one with `factory answer <task> F2=fix F3=leave F4=plan`
-     (`plan`: the code is right, the plan must change; that finding becomes a plan
-     gap). The task resumes once none is left to decide.
+     The human decides each one with
+     `factory answer <task> F2=fix F3=leave F4=plan F5=amend` (`amend`: the code is
+     right and the plan is corrected in place, in this phase; `plan`: the scope
+     must change, so that finding becomes a plan gap). The task resumes once none is
+     left to decide.
    - Neither: `factory report <task> done`.
 
 No report is written by hand: publishing renders it with
@@ -58,15 +60,21 @@ No report is written by hand: publishing renders it with
 
 ## After a human decided
 
-The task is back in `verification` with findings in `to-fix`. Read `comment` in the
-status: the human may have said how. Apply exactly what was decided, as the playbook
-says to apply a decided fix: each fix minimal and scoped to its finding. Commit, then
-`factory finding fixed <task> <id>...`.
+The task is back in `verification` with findings in `to-fix` or `to-amend`. Read
+`comment` in the status: the human may have said how. Apply exactly what was decided,
+each change minimal and scoped to its finding:
+
+- **`to-fix`**: change the code, as the playbook says to apply a decided fix.
+- **`to-amend`**: the code is right. Edit the plan (`plan` in the status) to match
+  it, add a `Decided in verification: <X, not Y, and why>` line to the `## Review`
+  of its design, and commit both together. Do not change the code.
+
+Commit, then `factory finding fixed <task> <id>...`.
 
 A decided fix is always a change to the code. If what was asked for can only be done
 by changing the plan, do not edit the plan and do not record a second finding: say
-so with a question (`factory question add`) recommending the `plan` decision, and
-report needs human.
+so with a question (`factory question add`) recommending the `amend` decision, or
+`plan` when what the program should do must change, and report needs human.
 
 If a fix leaves something new behind, record it as a new finding (step 4) and report
 as in step 6. Otherwise `factory gate <task>` until it passes, then
@@ -87,7 +95,9 @@ These rules hold whatever the playbook says. Where it disagrees, the rules win:
 - **Commit, do not push.** Work that is not committed fails the gate.
 - **Do not move the task from inside the playbook.** Only the steps of these instructions
   run `factory report`.
-- **Stay inside the phase.** Never edit the plan. A plan that is wrong is a `plan-gap` finding.
+- **Stay inside the phase.** Edit the plan only for a decided `amend` or a
+  correction the playbook asks for. A plan that is wrong about what the program
+  should do is a `plan-gap` finding.
 - **Do not weaken the checks**: no disabled tests, relaxed lint rules or edited
   config to get through the gate.
 - If the playbook names a slash command you cannot run, read that command's file and

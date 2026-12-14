@@ -1,0 +1,25 @@
+## Walking skeleton
+
+- [x] Add `Decision::Amend` (`amend`), `FindingStatus::ToAmend` (`to-amend`) and `FindingError::AmendNotAllowed(Phase)` (code `plan-not-allowed`) as in `## Types & Signatures`, with every exhaustive `match` updated to compile (`as_str`, `ALL`, `Coded`, `is_open` returning the current value for the new variant, `decide`/`mark_fixed` unchanged for it). Add `"amend"` and `"to-amend"` to the desktop `Decision` and `FindingStatus` types and to `apps/desktop/src/api/wire/finding.ts`, with a placeholder label in `FindingsPanel`'s `STATUS_LABELS` and a `.chip.status-to-amend` style. Done when `cargo build`, `scripts/run-tests.sh --rust --web` and the typecheck pass with no new tests.
+
+## Behaviour
+
+- [x] Deciding amend: `amend` moves `needs-decision`/`left` to `to-amend` and the task resumes or stays in verification; refused in revise/review with the amend message. Tests: `it_should_amend_a_finding_and_resume_verification`, `it_should_overrule_a_left_finding_with_amend`, `it_should_fail_to_decide_amend_on_a_finding_in_revise`, `it_should_fail_to_decide_amend_on_a_finding_already_to_amend`, `it_should_fail_to_answer_with_an_unknown_decision` (updated), `it_should_refuse_an_empty_answer_with_decisions_pending_while_findings_wait` (updated); group 3: `decision.rs` parse tests (updated), `errors.rs` code test.
+- [x] Hints list amend: every `<fix|leave|plan>` hint (`finding list` text, `next_steps`, `decisions-pending`) lists `amend`. Tests: `it_should_print_the_findings_and_how_to_decide_them` (updated), `it_should_say_to_decide_if_findings_wait_for_a_decision` (updated).
+- [x] Applying the amend: `to-amend` is open for the gate, `finding fixed` accepts it, an agent cannot record it, and the task then goes on to publishing. Tests: `it_should_mark_an_amended_finding_as_fixed`, `it_should_fail_to_record_a_finding_as_to_amend`, `it_should_fail_the_verification_gate_while_a_plan_waits_to_be_amended`, `it_should_move_to_publishing_once_the_amended_finding_is_fixed`; group 3: `finding_status.rs` parse tests (updated).
+- [x] Instructions: rewrite `prompts/verify.md` (a `to-amend` step under "After a human decided": edit the plan to match the code, commit with a `Decided in verification: …` line in the design's `## Review`, `factory finding fixed`; replace "Never edit the plan" with the rule that the plan is edited only for a decided amend or a correction the playbook asks for, a binding change still being a `plan-gap`; list `amend` in the decision/recommendation words and in the `factory answer` example) and `prompts/build.md` (replace "Never rewrite the plan to fit the code" with: correct the plan only as the playbook allows, recorded as `Decided while building`; never work around a plan gap in behaviour). Tests: `it_should_tell_verification_to_amend_the_plan_for_a_to_amend_finding`, `it_should_let_building_correct_the_plan_as_the_playbook_says`.
+- [x] Findings panel: "Amend plan" choice, plan-again relabel, amend resumes verification, to-amend chip; the fake factory maps `amend` to `to-amend` and its verification agent marks `to-amend` fixed. Tests: `should offer amend plan and preselect it when recommended`, `should send an amend and resume verification`, `should send the task back to planning if the plan must change` (updated), `should show a finding to amend as settled with its own status`, `should keep a task in verification and fix the plan if a finding is decided amend`.
+
+## End to end
+
+- [x] `e2e-tests/tests/findings.spec.js`: add `a finding decided as "amend plan" amends the plan and the task goes on to publishing`, teaching the fake agent's `verify` script in `e2e-tests/fakes/agent.mjs` to commit a plan edit and mark `to-amend` findings fixed; update the "change the plan" test to the plan-again label.
+
+## Documentation
+
+- [x] Add `amend` to the CLI help of `factory answer` and `factory finding` (`crates/factory-cli/src/cli/mod.rs`) and to `skills/factory/SKILL.md`'s findings row (`amend`: the code is right, the plan is corrected in place; `plan`: the scope changes, back to planning).
+
+## Verification
+
+- [x] Run `cargo build`, `scripts/run-tests.sh --rust --web-ui --web --e2e` and `scripts/run-tests.sh --lint`; all pass.
+- [x] With a temporary `FACTORY_HOME` (never `~/.factory`) and a scratch project, drive a task to verification, record a `needs-decision` finding, run `factory answer <t> F1=amend`: assert `factory finding list <t>` shows `to-amend`, `factory gate <t>` fails `findings settled` with `open: F1 (to-amend)`, `factory status` shows the task in verification and not blocked; after `factory finding fixed <t> F1` the gate's `findings settled` passes. Then `factory answer` on a revise task with `F1=amend` fails with `plan-not-allowed`.
+- [x] With `npm run dev:fake` on a free port (per `CLAUDE.md`), open a task whose finding needs a decision in a headless browser: the panel shows "Amend plan"; choosing it shows "Send decisions, resume verification"; sending shows "Decisions sent. An agent resumed verification." and the finding then reads "Fixed" in the Findings document. Stop the server by port.

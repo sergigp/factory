@@ -343,9 +343,10 @@ pub enum Commands {
         /// The task's number or slug; picked with fzf when left out.
         task: Option<String>,
         /// Answers to questions by id (`Q1=a`, `Q2="only on weekdays"`),
-        /// decisions on findings by id (`F2=fix`, `F2=leave`, or `F2=plan`
-        /// when the code is right and the plan must change), and anything
-        /// else as a comment for the agent that resumes.
+        /// decisions on findings by id (`F2=fix`, `F2=leave`, `F2=amend` when
+        /// the code is right and the plan is corrected in place, or
+        /// `F2=plan` when the scope changes and it is planned again), and
+        /// anything else as a comment for the agent that resumes.
         answers: Vec<String>,
         /// An image for the agent that resumes (PNG, JPEG, GIF, WebP).
         /// Repeat it.
@@ -425,8 +426,8 @@ pub enum FindingCommands {
         #[command(flatten)]
         finding: FindingArgs,
     },
-    /// Mark findings as fixed: the ones a human decided to fix, and the
-    /// plan-gap ones once the plan covers them.
+    /// Mark findings as fixed: the ones a human decided to fix or amend,
+    /// and the plan-gap ones once the plan covers them.
     #[command(hide = true)]
     Fixed {
         task: String,
@@ -463,8 +464,8 @@ pub struct FindingArgs {
     /// put at risk. Required with needs-decision.
     #[arg(long)]
     pub risk: Option<String>,
-    /// fix, leave or plan (the code is right, the plan must change). Required
-    /// with needs-decision.
+    /// fix, leave, plan (the scope must change: plan again) or amend (the code
+    /// is right: correct the plan in place). Required with needs-decision.
     #[arg(long)]
     pub recommendation: Option<String>,
 }
@@ -618,6 +619,30 @@ mod tests {
         }
 
         assert_eq!(repeated(&Cli::command(), "factory"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn it_should_offer_amend_as_a_recommendation_of_a_finding() {
+        let mut command = Cli::command();
+        let add = command
+            .find_subcommand_mut("finding")
+            .unwrap()
+            .find_subcommand_mut("add")
+            .unwrap();
+        let help = add
+            .get_arguments()
+            .find(|arg| arg.get_id() == "recommendation")
+            .and_then(|arg| arg.get_help())
+            .map(ToString::to_string);
+
+        assert_eq!(
+            help,
+            Some(
+                "fix, leave, plan (the scope must change: plan again) or amend (the code \
+                 is right: correct the plan in place). Required with needs-decision"
+                    .to_string()
+            )
+        );
     }
 
     fn verbs(help: &str) -> Vec<String> {

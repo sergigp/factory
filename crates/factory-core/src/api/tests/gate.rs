@@ -1,6 +1,7 @@
 use crate::api::error::ApiError;
 use crate::api::query::Query;
 use crate::api::reply::Reply;
+use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
@@ -10,7 +11,9 @@ use crate::infrastructure::repositories::file_comment_repository::{
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
-use crate::test_support::{config_repository, slug, some_config, task_in, task_repository};
+use crate::test_support::{
+    config_repository, finding, finding_repository, slug, some_config, task_in, task_repository,
+};
 use crate::views::gate_view::{GateCheckView, GateView};
 
 use super::support::*;
@@ -119,6 +122,40 @@ fn it_should_fail_comments_answered_while_a_comment_of_the_round_waits() {
             check("work pushed", "0a1b2c3 pushed"),
             failing("comments answered", "unanswered: c7"),
         ))
+    );
+}
+
+#[test]
+fn it_should_fail_the_verification_gate_while_a_plan_waits_to_be_amended() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Verification)]);
+    finding_repository(
+        &dir,
+        &[
+            finding("F1", FindingStatus::Fixed),
+            finding("F2", FindingStatus::ToAmend),
+        ],
+    );
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+
+    let response = api.query(&here(&dir), Query::Gate { task: task() });
+
+    assert_eq!(
+        response,
+        Ok(Reply::Gate(GateView {
+            slug: "add-due-dates".to_string(),
+            phase: "verification".to_string(),
+            passed: false,
+            checks: vec![
+                check("questions answered", "no questions"),
+                check("work committed", "1 commit(s) ahead of main"),
+                failing("findings settled", "open: F2 (to-amend)"),
+                check("build", "cargo build"),
+                check("test", "cargo test"),
+                check("lint", "cargo clippy"),
+            ],
+        }))
     );
 }
 

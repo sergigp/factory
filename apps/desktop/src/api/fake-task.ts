@@ -10,6 +10,7 @@ import {
   type CostByPhase,
   type ArchivedTask,
   type Attachment,
+  type Decision,
   type Finding,
   type HistoryEntry,
   type Outcome,
@@ -24,6 +25,9 @@ import {
   type TimelineEntry,
 } from "./factory";
 import { boardStart } from "../shared/board-days";
+
+/** The status each decision leaves a finding in. */
+const DECIDED_STATUS: Record<Decision, Finding["status"]> = { fix: "to-fix", leave: "left", amend: "to-amend", plan: "plan-gap" };
 
 /** A run the factory could not make, as its factory log keeps it. */
 export interface RunFailure {
@@ -642,7 +646,7 @@ function findingsRaised(fake: FakeTask, now: Date): FakeTask {
 
 function verified(fake: FakeTask, now: Date): FakeTask {
   const findings = fake.findings.map((finding) =>
-    finding.status === "to-fix" ? { ...finding, status: "fixed" as const } : finding,
+    finding.status === "to-fix" || finding.status === "to-amend" ? { ...finding, status: "fixed" as const } : finding,
   );
   const fixed = { ...fake, findings };
   return session(record(fixed, "done", "publishing", "checks passed", now), "verification", "done", now);
@@ -667,8 +671,7 @@ function decided(finding: Finding, given: Answer): Finding {
   if (finding.status !== "needs-decision" || decision === undefined) {
     return finding;
   }
-  const status = decision === "fix" ? "to-fix" : decision === "leave" ? "left" : "plan-gap";
-  return { ...finding, status };
+  return { ...finding, status: DECIDED_STATUS[decision] };
 }
 
 function answerNote(fake: FakeTask, given: Answer): string | undefined {

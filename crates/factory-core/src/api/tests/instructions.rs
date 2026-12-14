@@ -78,6 +78,36 @@ fn it_should_show_the_instructions_of_the_phase() {
 }
 
 #[test]
+fn it_should_tell_verification_to_amend_the_plan_for_a_to_amend_finding() {
+    let text = instructions_of(Phase::Verification);
+
+    assert_eq!(
+        [
+            "to-amend",
+            "Decided in verification",
+            "factory finding fixed",
+            "Never edit the plan"
+        ]
+        .map(|words| text.contains(words)),
+        [true, true, true, false]
+    );
+}
+
+#[test]
+fn it_should_let_building_correct_the_plan_as_the_playbook_says() {
+    let text = instructions_of(Phase::Building);
+
+    assert_eq!(
+        [
+            "Decided while building",
+            "Never rewrite the plan to fit the code"
+        ]
+        .map(|words| text.contains(words)),
+        [true, false]
+    );
+}
+
+#[test]
 fn it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions() {
     let dir = TestFactoryDir::new();
     let revising = Task {
@@ -140,4 +170,14 @@ fn it_should_give_the_revise_round_s_reasons_and_comments_in_the_instructions() 
         ]
         .join("\n"))
     );
+}
+
+fn instructions_of(phase: Phase) -> String {
+    let dir = TestFactoryDir::new();
+    task_repository(&dir, &[task_in(phase)]);
+    api(&dir)
+        .query(&here(&dir), Query::Instructions { task: task() })
+        .and_then(InstructionsView::try_from)
+        .map(|view| view.instructions)
+        .unwrap()
 }

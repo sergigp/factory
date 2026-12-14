@@ -594,7 +594,7 @@ The short status SHALL list, under `next:`, only the server's next steps whose v
 - **THEN** `next:` lists `factory attach 29` and no `factory report` line
 
 ### Requirement: Interactive answer
-`answer <TASK>` with no answers and no images, on a terminal with fzf (as "Picking the task" requires), SHALL ask each open question in fzf, its id, question and `why:` as the header, its recommended option first marked `(recommended)`, then the other options, then `own answer…`, which prompts for text on stderr; an open-ended question offers its recommendation then `own answer…`. Then each finding awaiting a decision likewise, with `fix`, `leave` and `plan`. Then it SHALL prompt `comment (enter for none): ` and send everything in one answer.
+`answer <TASK>` with no answers and no images, on a terminal with fzf (as "Picking the task" requires), SHALL ask each open question in fzf, its id, question and `why:` as the header, its recommended option first marked `(recommended)`, then the other options, then `own answer…`, which prompts for text on stderr; an open-ended question offers its recommendation then `own answer…`. Then each finding awaiting a decision likewise, with `fix`, `leave`, `plan` and `amend`, its recommended decision first marked `(recommended)`. Then it SHALL prompt `comment (enter for none): ` and send everything in one answer.
 
 #### Scenario: Recommended answers
 - **WHEN** task 29 has open questions Q1 (recommended `a`) and Q2, the user picks the first entry of each and enters no comment
@@ -607,6 +607,10 @@ The short status SHALL list, under `next:`, only the server's next steps whose v
 #### Scenario: Findings to decide
 - **WHEN** task 29 in verification has F2 awaiting a decision, recommended `fix`, and the user picks its first entry
 - **THEN** the server receives decision `F2`→`fix`
+
+#### Scenario: Recommended amend
+- **WHEN** task 29 in verification has F2 awaiting a decision, recommended `amend`
+- **THEN** fzf lists `amend (recommended)` first, then `fix`, `leave` and `plan`, and picking the first entry sends `F2`→`amend`
 
 #### Scenario: Answers given as arguments
 - **WHEN** the user runs `factory answer 29 Q1=a "store in UTC"`

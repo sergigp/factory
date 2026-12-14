@@ -4,6 +4,7 @@ use crate::api::command::{Command, RiskInput};
 use crate::api::reply::Reply;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::finding::finding_status::FindingStatus;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::task::complexity::Complexity;
@@ -20,7 +21,8 @@ use crate::infrastructure::repositories::github_pull_request_repository::FakePul
 use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::test_support::{
-    after, config_repository, now, reported_in, slug, some_config, task_in, task_repository,
+    after, config_repository, finding, finding_repository, now, reported_in, slug, some_config,
+    task_in, task_repository,
 };
 use crate::views::advance_view::AdvanceView;
 use crate::views::task_view::TaskView;
@@ -184,6 +186,44 @@ fn it_should_move_a_task_back_to_review_when_revise_is_done() {
             next_steps: vec!["factory route add-due-dates human".to_string()],
         }))
     );
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_move_to_publishing_once_the_amended_finding_is_fixed() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Verification)]);
+    finding_repository(&dir, &[finding("F1", FindingStatus::Fixed)]);
+    let api = api_over(&dir, pushed(&dir, FAKE_HEAD));
+    let report = Command::Report {
+        task: task(),
+        outcome: "done".to_string(),
+        reason: None,
+        risk: risk_input(None, None, false),
+    };
+    let reported = after(
+        task_in(Phase::Verification),
+        "reported done",
+        Phase::Verification,
+        Phase::Verification,
+        None,
+    );
+    let expected = Task {
+        phase: Phase::Publishing,
+        ..after(
+            reported,
+            "done",
+            Phase::Verification,
+            Phase::Publishing,
+            None,
+        )
+    };
+
+    api.execute(&here(&dir), report).unwrap();
+    api.execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }
 
