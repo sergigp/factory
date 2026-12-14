@@ -165,6 +165,10 @@ it("should note a merge, a move by you, a plan waiting for you and a queued move
   ]).toEqual(["merged", "merged", "by you", "by you", "by you", "by you", "by you", "waits for you", "queued", "queued", "queued"]);
 });
 
+it("should say an auto build move with its note", () => {
+  expect(activityRow(history("auto build", "planning", "building")).what).toEqual({ kind: "move", from: "planning", to: "building", note: "auto build", tone: "plain" });
+});
+
 it("should note a failed merge in red", () => {
   expect(activityRow(history("merge failed", "merging", "review")).what).toEqual({ kind: "move", from: "merging", to: "review", note: "merge failed", tone: "failure" });
 });

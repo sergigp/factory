@@ -362,6 +362,35 @@ it("should show the running agent with its live tail", async () => {
   ]).toEqual([expect.stringMatching(/^Building agent running · .*plan task 3 of 5$/), true, null]);
 });
 
+it("should say a backlog task builds by itself", async () => {
+  const backlog = aBacklogTask();
+  onABoardWith({ ...backlog, task: { ...backlog.task, auto_build: true } });
+  const user = await renderApp();
+
+  await openTask(user, ARCHIVE);
+
+  expect(within(aside()).getByText("Auto build · builds once the plan is ready, without your approval")).toBeInTheDocument();
+});
+
+it("should not say auto build once building", async () => {
+  const building = aTaskBeingBuilt();
+  onABoardWith({ ...building, task: { ...building.task, auto_build: true } });
+  const user = await renderApp();
+
+  await openTask(user, JSON_FLAG);
+
+  expect(within(aside()).queryByText(/Auto build/)).not.toBeInTheDocument();
+});
+
+it("should say building starts by itself while planning a task that builds by itself", async () => {
+  onABoardWith(aFakeTask({ ...started("config-file-support"), description: CONFIG, phase: "planning", agent_running: true, auto_build: true }, { sessions: [unended(ago(5), "planning")] }));
+  const user = await renderApp();
+
+  await openTask(user, CONFIG);
+
+  expect(within(screen.getByRole("region", { name: "Agent running" })).getByText("You'll be asked only if the planner has questions: building starts by itself.")).toBeInTheDocument();
+});
+
 it("should open the full log", async () => {
   onABoardWith(aTaskBeingBuilt());
   const user = await renderApp();

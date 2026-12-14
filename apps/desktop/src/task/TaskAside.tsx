@@ -49,6 +49,9 @@ export function TaskAside({
           <PhaseBadge phase={task.phase} />
           {status && <span className={`small tone-${status.tone}`}>{status.text}</span>}
         </p>
+        {task.auto_build && (task.phase === "backlog" || task.phase === "planning") && (
+          <p className="small muted">Auto build · builds once the plan is ready, without your approval</p>
+        )}
       </div>
       {!ended && <PullRequestCard task={task} />}
       <PhasesSection history={history} current={task.phase} />

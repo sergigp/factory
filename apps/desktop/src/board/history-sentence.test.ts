@@ -102,3 +102,13 @@ function entry(
 ): HistoryEntry {
   return { at: "2026-12-01T10:00:00+00:00", event, from, to, note };
 }
+
+it("should say the plan went to building by auto build", () => {
+  expect([
+    historySentence(entry("auto build", "planning", "building")),
+    historySentence(entry("auto build", "planning", "building", "plan revised after: overdue")),
+  ]).toEqual([
+    "The plan went to building without approval (auto build).",
+    "The plan went to building without approval (auto build): plan revised after: overdue.",
+  ]);
+});

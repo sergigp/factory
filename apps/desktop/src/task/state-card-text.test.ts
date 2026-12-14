@@ -33,6 +33,13 @@ it("should say when you will be asked by phase", () => {
   ]);
 });
 
+it("should say when you will be asked while planning a task that builds by itself", () => {
+  expect([askedWhen(aTask({ phase: "planning", auto_build: true }), []), askedWhen(aTask({ phase: "planning" }), [])]).toEqual([
+    "You'll be asked only if the planner has questions: building starts by itself.",
+    "You'll be asked if the planner has questions, then to approve the plan.",
+  ]);
+});
+
 it("should say the side status by need", () => {
   const task = aTask({ agent_started_at: "2026-12-04T11:14:00.000Z" });
 

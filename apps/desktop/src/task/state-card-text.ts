@@ -16,6 +16,8 @@ const ASKED_WHEN: Partial<Record<Phase, string>> = {
   revise: "You'll be asked only if a review comment needs your answer.",
 };
 
+const ASKED_WHEN_AUTO_BUILD = "You'll be asked only if the planner has questions: building starts by itself.";
+
 /** "Needs you · publishing is paused", "… · the plan waits for your verdict", "… · the pull request waits for your approval". */
 export function needsYouHeading(task: Task, need: Need): string {
   const what =
@@ -43,7 +45,7 @@ export function runningLine(task: Task, now: Date): string {
 
 /** The "You'll be asked …" sentence by phase, with " So far: <n> finding(s)." in verification. */
 export function askedWhen(task: Task, findings: readonly Finding[]): string {
-  const sentence = ASKED_WHEN[task.phase] ?? "";
+  const sentence = task.phase === "planning" && task.auto_build ? ASKED_WHEN_AUTO_BUILD : (ASKED_WHEN[task.phase] ?? "");
   return task.phase === "verification" && findings.length > 0 ? `${sentence} So far: ${count(findings.length, "finding")}.` : sentence;
 }
 
