@@ -11,6 +11,7 @@
 - Risks: an agent's `factory gate` or `factory heavy` waiting for a slot spends its session timeout; a toolchain change without a commit is trusted to the old green result; a commit made while a gate runs is not the one recorded (HEAD is read before the commands run).
 - Decided while building: a gate that skips its commands keeps the earlier green record, not rewrites it, so the log keeps naming the building gate that ran them (the verification agent's own `factory gate` would otherwise replace it).
 - Decided while building: `HeavySlotRepository` also has `try_acquire`, so `factory heavy` knows whether to print the waiting line.
+- Decided in verification: `record_green` takes the commit `command_checks` ran on, not the worktree state, and `factory heavy` opens its services through `Api::over(…).open`, like the other commands; the CLI has no in-process path besides `factory heavy`.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams
@@ -156,20 +157,20 @@ Gate (`factory advance` → `TaskAdvancer::advance_held`, or `factory gate` → 
 2. `command_checks(task, config)`: `config.command_checks_for(phase, slug)`; empty → nothing. Else `worktrees.find(Worktree::for_task(slug, base))` (HEAD + clean) and `green_gates.find(slug)`:
    - `Some(green)` with `green.covers(&state)` → each command `GateCheck::pass(name, green.skipped_detail())`, no slot taken.
    - otherwise → `let _slot = slots.acquire(slug)?` (waits; `queued.lock` held while waiting), then `check_runner.run(slug, check)` for each, slot dropped after the last.
-3. `record_green(task, state, report)`: when the report passed, commands were part of it and `state` was clean → `green_gates.save(slug, &GreenGate { commit: state.head, phase: task.phase, at: clock.now() })`.
+3. `record_green(task, report, ran_on)`: `command_checks` gives `ran_on`, the HEAD of the clean worktree its commands ran on (none when they were skipped or the worktree was dirty); when the report passed and `ran_on` is set → `green_gates.save(slug, &GreenGate { commit: ran_on, phase: task.phase, at: clock.now() })`.
 4. `TaskAdvancer::log_gate` writes the checks, skipped details included, to the task's factory log as today.
 
 `factory heavy <task> -- <program> [args…]` (`cli/heavy.rs`, in-process, never through `FACTORY_SERVER`):
 
-1. `ServerConfig::find(factory_home())?.heavy_slots` → `Services::open(&MachineWiring::default().with_heavy_slots(n), cwd)`.
+1. `ServerConfig::find(factory_home())?.heavy_slots` → `Api::over(MachineWiring::default().with_heavy_slots(n)).open(&ProjectSelector { directory: cwd, project })`.
 2. `services.finder.find(&TaskSlug::new(task)?)?` (fails `not-found` before anything runs).
-3. `services.heavy_slots.acquire(&slug)` (prints a waiting line to stderr first when no slot is free) → `std::process::Command::new(program).args(args)` with inherited stdio in the current directory → exit with its status; guard dropped.
+3. `services.heavy_slots.try_acquire()`, else a waiting line to stderr and `services.heavy_slots.acquire(&slug)` → `std::process::Command::new(program).args(args)` with inherited stdio in the current directory → exit with its status; guard dropped.
 
 Status (`factory status --json`): `TaskStatusFinder::find` → `green_gates.find(slug)` → `TaskStatus.green_gate`; `slots.is_queued(slug)` → `queued_for_slot` → `TaskView { green_gate, queued_for_slot }`; the short status adds a waiting line while queued.
 
 Verification brief: `PhaseInstructions::find` → in `verification`, `green_gates.find(slug)` → `brief(task, green)` adds `Green gate: <commit> (<phase>)` after `Worktree:`.
 
-Slot count: `serve` → `ServerConfig::find` (refuses 0) → `MachineWiring::hosting(agents).with_heavy_slots(config.heavy_slots)`; the in-process CLI builds its `MachineWiring` the same way; `Services::wire` builds `HeavySlots::new(paths, wiring.home(), wiring.heavy_slots())`.
+Slot count: `serve` → `ServerConfig::find` (refuses 0) → `MachineWiring::hosting(agents).with_heavy_slots(config.heavy_slots)`; `factory heavy` builds its own the same way (every other command goes through the server); `Services::wire` builds `HeavySlots::new(paths, wiring.home(), wiring.heavy_slots())`.
 
 ## Test Plan
 
