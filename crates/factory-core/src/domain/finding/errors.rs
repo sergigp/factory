@@ -103,6 +103,14 @@ mod tests {
     }
 
     #[test]
+    fn it_should_refuse_amend_with_the_code_of_plan() {
+        assert_eq!(
+            FindingError::AmendNotAllowed(Phase::Revise).code(),
+            FindingError::PlanNotAllowed(Phase::Revise).code()
+        );
+    }
+
+    #[test]
     fn it_should_keep_the_code_of_the_task_error_it_wraps() {
         assert_eq!(
             FindingError::Task(TaskError::WorkWouldBeLost {
