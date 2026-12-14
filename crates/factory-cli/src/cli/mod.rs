@@ -464,8 +464,8 @@ pub struct FindingArgs {
     /// put at risk. Required with needs-decision.
     #[arg(long)]
     pub risk: Option<String>,
-    /// fix, leave or plan (the code is right, the plan must change). Required
-    /// with needs-decision.
+    /// fix, leave, plan (the scope must change: plan again) or amend (the code
+    /// is right: correct the plan in place). Required with needs-decision.
     #[arg(long)]
     pub recommendation: Option<String>,
 }
@@ -619,6 +619,30 @@ mod tests {
         }
 
         assert_eq!(repeated(&Cli::command(), "factory"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn it_should_offer_amend_as_a_recommendation_of_a_finding() {
+        let mut command = Cli::command();
+        let add = command
+            .find_subcommand_mut("finding")
+            .unwrap()
+            .find_subcommand_mut("add")
+            .unwrap();
+        let help = add
+            .get_arguments()
+            .find(|arg| arg.get_id() == "recommendation")
+            .and_then(|arg| arg.get_help())
+            .map(ToString::to_string);
+
+        assert_eq!(
+            help,
+            Some(
+                "fix, leave, plan (the scope must change: plan again) or amend (the code \
+                 is right: correct the plan in place). Required with needs-decision"
+                    .to_string()
+            )
+        );
     }
 
     fn verbs(help: &str) -> Vec<String> {
