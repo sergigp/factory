@@ -99,6 +99,11 @@ impl FactoryPaths {
         self.task_dir(slug).join("findings.json")
     }
 
+    /// The last gate that passed with its commands, next to its record.
+    pub fn green_gate_file(&self, slug: &TaskSlug) -> PathBuf {
+        self.task_dir(slug).join("green_gate.json")
+    }
+
     /// The task's pull request comments, next to its record.
     pub fn comments_file(&self, slug: &TaskSlug) -> PathBuf {
         self.task_dir(slug).join("comments.json")

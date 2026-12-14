@@ -5,11 +5,13 @@ use crate::domain::finding::finding::Finding;
 use crate::domain::gate::check::Check;
 use crate::domain::gate::gate_check::GateCheck;
 use crate::domain::gate::gate_report::GateReport;
+use crate::domain::gate::green_gate::GreenGate;
 use crate::domain::task::errors::TaskError;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
 use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::{MISSING_WORKTREE, Worktree};
+use crate::domain::worktree::worktree_state::WorktreeState;
 use crate::infrastructure::repositories::file_comment_repository::CommentRepository;
 use crate::infrastructure::repositories::file_finding_repository::FindingRepository;
 use crate::infrastructure::repositories::file_green_gate_repository::GreenGateRepository;
@@ -27,6 +29,14 @@ const QUESTIONS_ANSWERED: &str = "questions answered";
 const PULL_REQUEST_OPEN: &str = "pull request open";
 const WORK_PUSHED: &str = "work pushed";
 const COMMENTS_ANSWERED: &str = "comments answered";
+
+/// The gate's build, test and lint, and the commit of the clean worktree
+/// they ran on, if they ran.
+#[derive(Default)]
+struct CommandChecks {
+    checks: Vec<GateCheck>,
+    ran_on: Option<String>,
+}
 
 #[derive(Clone)]
 pub struct GateChecker {
@@ -89,7 +99,9 @@ impl GateCheckerApi for GateChecker {
         };
         let answered = self.questions_answered(&task.slug)?;
         let commands = self.command_checks(task)?;
-        Ok(GateReport::new([vec![answered], checks, commands].concat()))
+        let report = GateReport::new([vec![answered], checks, commands.checks].concat());
+        self.record_green(task, &report, commands.ran_on)?;
+        Ok(report)
     }
 }
 
@@ -267,10 +279,48 @@ impl GateChecker {
         self.run(task, &config.declared_checks_for(task.phase, &task.slug))
     }
 
-    /// The build, the tests and the lint of the phase.
-    fn command_checks(&self, task: &Task) -> Result<Vec<GateCheck>, TaskError> {
+    /// The build, the tests and the lint of the phase, not run again on
+    /// the commit they last passed on.
+    fn command_checks(&self, task: &Task) -> Result<CommandChecks, TaskError> {
         let config = self.find_config()?;
-        self.run(task, &config.command_checks_for(task.phase, &task.slug))
+        let commands = config.command_checks_for(task.phase, &task.slug);
+        if commands.is_empty() {
+            return Ok(CommandChecks::default());
+        }
+        let worktree = Worktree::for_task(&task.slug, &config.base_branch);
+        let state = self.worktrees.find(&worktree)?;
+        let green = self.green_gates.find(&task.slug)?;
+        match green.filter(|green| state.as_ref().is_some_and(|state| green.covers(state))) {
+            Some(green) => Ok(CommandChecks {
+                checks: skipped(&commands, &green),
+                ran_on: None,
+            }),
+            None => Ok(CommandChecks {
+                checks: self.run(task, &commands)?,
+                ran_on: state
+                    .filter(WorktreeState::is_clean)
+                    .map(|state| state.head),
+            }),
+        }
+    }
+
+    /// Remembers the commit a passing gate ran its commands on. A gate
+    /// that skipped them leaves the record of the one that ran them.
+    fn record_green(
+        &self,
+        task: &Task,
+        report: &GateReport,
+        ran_on: Option<String>,
+    ) -> Result<(), TaskError> {
+        let Some(commit) = ran_on.filter(|_| report.passed()) else {
+            return Ok(());
+        };
+        let green = GreenGate {
+            commit,
+            phase: task.phase,
+            at: self.clock.now(),
+        };
+        Ok(self.green_gates.save(&task.slug, &green)?)
     }
 
     fn run(&self, task: &Task, checks: &[Check]) -> Result<Vec<GateCheck>, TaskError> {
@@ -314,6 +364,13 @@ fn recorded(findings: &[Finding]) -> String {
         0 => "no findings".to_string(),
         total => format!("{total} finding(s), none open"),
     }
+}
+
+fn skipped(commands: &[Check], green: &GreenGate) -> Vec<GateCheck> {
+    commands
+        .iter()
+        .map(|check| GateCheck::pass(&check.name, green.skipped_detail()))
+        .collect()
 }
 
 fn missing_pull_request(slug: &TaskSlug) -> String {

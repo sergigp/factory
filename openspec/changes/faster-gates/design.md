@@ -9,6 +9,8 @@
 - Out of scope: which suites a gate runs; a time cap on mutation testing; changing the shared audit playbooks (rust/audit, typescript/audit) to call `factory heavy`: that lives in sergigp/factory-playbooks, and `prompts/verify.md` tells the agent to use it meanwhile; showing the queue in the desktop app.
 - Assumed: "the suites" are the three `[commands]` checks; a skipped command is a passing check with a detail, no new log field; the green gate is recorded from `advance` and `factory gate` alike; the verification brief names the last green gate (building's, unless a later verification gate passed on a newer commit, which is as good for skipping); a gate whose commands are all skipped takes no slot; `factory heavy` always runs locally, reading `heavy_slots` from `server.toml` itself; the in-process CLI does the same for its gates.
 - Risks: an agent's `factory gate` or `factory heavy` waiting for a slot spends its session timeout; a toolchain change without a commit is trusted to the old green result; a commit made while a gate runs is not the one recorded (HEAD is read before the commands run).
+- Decided while building: a gate that skips its commands keeps the earlier green record, not rewrites it, so the log keeps naming the building gate that ran them (the verification agent's own `factory gate` would otherwise replace it).
+- Decided while building: `HeavySlotRepository` also has `try_acquire`, so `factory heavy` knows whether to print the waiting line.
 - Check: the test names in ## Test Plan are the behaviour contract; review those and the verification report, not the prose below.
 
 ## Diagrams

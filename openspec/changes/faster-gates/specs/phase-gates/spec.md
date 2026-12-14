@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Green gate record
-When a gate that includes `build`, `test` or `lint` passes whole, whether checked by `factory advance` or by `factory gate`, and the task's worktree was clean when the gate read it, the factory SHALL record the commit the worktree was at, the phase and the time as the task's last green gate, replacing the earlier one. A failing gate, a gate without those commands, and a gate on a worktree with uncommitted files SHALL leave the record as it was. The record SHALL be stored in a new file next to the task's record; a task without that file (every task stored before this change) SHALL have no green gate.
+When a gate that includes `build`, `test` or `lint` passes whole, whether checked by `factory advance` or by `factory gate`, and the task's worktree was clean when the gate read it, the factory SHALL record the commit the worktree was at, the phase and the time as the task's last green gate, replacing the earlier one. A failing gate, a gate without those commands, a gate that skipped them and a gate on a worktree with uncommitted files SHALL leave the record as it was. The record SHALL be stored in a new file next to the task's record; a task without that file (every task stored before this change) SHALL have no green gate.
 
 #### Scenario: Advance records the green commit
 - **WHEN** a task in `building` reported `done`, its worktree is clean at commit `3f2a1c0…`, and its gate passes

@@ -15,8 +15,14 @@ use crate::domain::task::report::Report;
 use crate::domain::task::reported_risk::ReportedRisk;
 use crate::domain::task::risk_report::RiskReport;
 use crate::domain::task::task::Task;
+use crate::domain::worktree::worktree::Worktree;
+use crate::infrastructure::repositories::file_green_gate_repository::{
+    FileGreenGateRepository, GreenGateRepository,
+};
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
-use crate::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
+use crate::infrastructure::repositories::git_worktree_repository::{
+    FAKE_HEAD, InMemoryWorktreeRepository,
+};
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
 use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
@@ -102,6 +108,51 @@ fn it_should_store_the_risk_reported_with_done_once_the_gate_passes() {
         }))
     );
     assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_pass_a_verification_round_that_commits_nothing_without_running_the_commands() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[task_in(Phase::Building)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(
+        &dir,
+        Ports {
+            worktrees: Arc::new(InMemoryWorktreeRepository::with(
+                Worktree::for_task(&slug(), "main"),
+                0,
+                1,
+            )),
+            checks: runner.clone(),
+            ..ports(&dir)
+        },
+    );
+    let advance = || {
+        api.execute(&here(&dir), report_done(risk_input(None, None, false)))
+            .unwrap();
+        api.execute(&here(&dir), Command::Advance { task: task() })
+            .unwrap()
+    };
+
+    advance();
+    let Reply::Advance(verified) = advance() else {
+        panic!("advance should reply");
+    };
+    let green = FileGreenGateRepository::new(dir.paths()).find(&slug());
+
+    assert_eq!(verified.to, "publishing");
+    assert_eq!(runner.runs(), 3);
+    assert_eq!(
+        verified.checks[3..],
+        ["build", "test", "lint"]
+            .map(|name| check(name, "skipped: 0a1b2c3 passed the building gate"))
+    );
+    assert_eq!(
+        green.unwrap().map(|green| green.phase),
+        Some(Phase::Building)
+    );
+    assert_eq!(tasks.list().unwrap()[0].phase, Phase::Publishing);
 }
 
 #[test]
