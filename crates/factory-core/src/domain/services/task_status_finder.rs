@@ -86,7 +86,7 @@ impl TaskStatusFinderApi for TaskStatusFinder {
             review_round_cap,
             comments_waiting,
             decision_step,
-            green_gate: None,
+            green_gate: self.green_gates.find(slug)?,
             queued_for_slot: self.slots.is_queued(slug)?,
         })
     }

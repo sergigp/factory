@@ -29,3 +29,35 @@ impl GreenGateRepository for FileGreenGateRepository {
         json_file::write_atomically(&self.paths.green_gate_file(slug), gate, "the green gate")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::task::phase::Phase;
+    use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+    use crate::test_support::{now, slug};
+
+    #[test]
+    fn it_should_save_and_find_a_green_gate() {
+        let dir = TestFactoryDir::new();
+        let repository = FileGreenGateRepository::new(dir.paths());
+        let green = GreenGate {
+            commit: "3f2a1c0d9e8f".to_string(),
+            phase: Phase::Building,
+            at: now(),
+        };
+
+        repository.save(&slug(), &green).unwrap();
+
+        assert_eq!(repository.find(&slug()).unwrap(), Some(green));
+    }
+
+    #[test]
+    fn it_should_find_none_without_a_file() {
+        let dir = TestFactoryDir::new();
+
+        let found = FileGreenGateRepository::new(dir.paths()).find(&slug());
+
+        assert_eq!(found.unwrap(), None);
+    }
+}

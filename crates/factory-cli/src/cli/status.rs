@@ -86,6 +86,9 @@ pub fn text(report: &StatusReport, detail: StatusDetail, console: &Console) -> S
     if builds_by_itself(task) {
         lines.push("auto build: builds once the plan is ready, without approval".to_string());
     }
+    if task.queued_for_slot {
+        lines.push("waiting for a heavy-work slot".to_string());
+    }
     if let Some(reason) = &task.blocked {
         lines.extend(
             style
@@ -1004,6 +1007,18 @@ mod tests {
         let shown = text(&report_of(task, vec![]), SHORT, &console());
 
         assert!(!shown.contains("auto build:"), "{shown}");
+    }
+
+    #[test]
+    fn it_should_say_a_task_waits_for_a_heavy_work_slot() {
+        let task = TaskView {
+            queued_for_slot: true,
+            ..TaskView::from(task_in(Phase::Building))
+        };
+
+        let shown = text(&report_of(task, vec![]), SHORT, &console());
+
+        assert!(shown.contains("waiting for a heavy-work slot"), "{shown}");
     }
 
     #[test]

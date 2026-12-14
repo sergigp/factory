@@ -5,6 +5,7 @@ use crate::api::query::Query;
 use crate::api::reply::Reply;
 use crate::domain::config::factory_config::FactoryConfig;
 use crate::domain::config::phase_config::PhaseConfig;
+use crate::domain::gate::green_gate::GreenGate;
 use crate::domain::pull_request::check_result::CheckResult;
 use crate::domain::pull_request::ci_check::CiCheck;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
@@ -27,14 +28,18 @@ use crate::infrastructure::repositories::claude_agent_runner::InMemoryAgentRunne
 use crate::infrastructure::repositories::file_comment_repository::{
     CommentRepository, FileCommentRepository,
 };
+use crate::infrastructure::repositories::file_green_gate_repository::{
+    FileGreenGateRepository, GreenGateRepository,
+};
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::InMemoryWorktreeRepository;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::test_support::{
-    SLUG, after, config_repository, playbook, playbook_repository, ready_for_agents, reported_in,
-    reported_risk, slug, some_config, task_in, task_repository,
+    SLUG, after, config_repository, now, playbook, playbook_repository, ready_for_agents,
+    reported_in, reported_risk, slug, some_config, task_in, task_repository,
 };
 use crate::views::branch_changes_view::BranchChangesView;
+use crate::views::green_gate_view::GreenGateView;
 use crate::views::plan_gap_view::PlanGapView;
 use crate::views::pull_request_status_view::{CiCheckView, PullRequestStatusView};
 use crate::views::route_view::RouteView;
@@ -473,3 +478,42 @@ const NO_PLANNING_PLAYBOOK: &str =
 
 /// Why an agent sent a task back to planning.
 const GAP: &str = "the plan never says how dates are stored";
+
+#[test]
+fn it_should_show_the_last_green_gate_in_the_status() {
+    let with_gate = TestFactoryDir::new();
+    let without = TestFactoryDir::new();
+    [&with_gate, &without].iter().for_each(|dir| {
+        config_repository(dir, &some_config());
+        task_repository(dir, &[task_in(Phase::Verification)]);
+    });
+    FileGreenGateRepository::new(with_gate.paths())
+        .save(
+            &slug(),
+            &GreenGate {
+                commit: "3f2a1c0d9e8f".to_string(),
+                phase: Phase::Building,
+                at: now(),
+            },
+        )
+        .unwrap();
+
+    let shown = [&with_gate, &without].map(|dir| {
+        match api(dir).query(&here(dir), Query::Status { task: task() }) {
+            Ok(Reply::Task(view)) => view.green_gate,
+            other => panic!("not a task: {other:?}"),
+        }
+    });
+
+    assert_eq!(
+        shown,
+        [
+            Some(GreenGateView {
+                commit: "3f2a1c0d9e8f".to_string(),
+                phase: "building".to_string(),
+                at: AT.to_string(),
+            }),
+            None
+        ]
+    );
+}
