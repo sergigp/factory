@@ -40,21 +40,41 @@ impl TaskCreator {
 pub trait TaskCreatorApi: Send + Sync {
     /// Adds a task: holding the creation lock, numbers the tasks stored
     /// without one, then creates it as `create` does.
-    fn add(&self, slug: TaskSlug, description: TaskDescription) -> Result<Task, TaskError>;
+    fn add(
+        &self,
+        slug: TaskSlug,
+        description: TaskDescription,
+        auto_build: bool,
+    ) -> Result<Task, TaskError>;
     /// Captures a task in Backlog, numbered after the project's highest
     /// number; the caller holds the creation lock. Fails if the slug is taken, or if the
     /// factory is not set up in the repository yet.
-    fn create(&self, slug: TaskSlug, description: TaskDescription) -> Result<Task, TaskError>;
+    fn create(
+        &self,
+        slug: TaskSlug,
+        description: TaskDescription,
+        auto_build: bool,
+    ) -> Result<Task, TaskError>;
 }
 
 impl TaskCreatorApi for TaskCreator {
-    fn add(&self, slug: TaskSlug, description: TaskDescription) -> Result<Task, TaskError> {
+    fn add(
+        &self,
+        slug: TaskSlug,
+        description: TaskDescription,
+        auto_build: bool,
+    ) -> Result<Task, TaskError> {
         let _lock = self.locks.acquire_creation()?;
         self.numberer.number_unnumbered()?;
-        self.create(slug, description)
+        self.create(slug, description, auto_build)
     }
 
-    fn create(&self, slug: TaskSlug, description: TaskDescription) -> Result<Task, TaskError> {
+    fn create(
+        &self,
+        slug: TaskSlug,
+        description: TaskDescription,
+        auto_build: bool,
+    ) -> Result<Task, TaskError> {
         self.ensure_initialised()?;
         self.ensure_absent(&slug)?;
         let last = self
@@ -63,8 +83,9 @@ impl TaskCreatorApi for TaskCreator {
             .iter()
             .filter_map(|task| task.number)
             .max();
-        let task =
-            Task::create(slug, description, self.clock.now()).with_number(TaskNumber::after(last));
+        let task = Task::create(slug, description, self.clock.now())
+            .with_number(TaskNumber::after(last))
+            .with_auto_build(auto_build);
         self.tasks.save(&task)?;
         Ok(task)
     }

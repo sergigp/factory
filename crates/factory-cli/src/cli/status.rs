@@ -83,6 +83,9 @@ pub fn text(report: &StatusReport, detail: StatusDetail, console: &Console) -> S
     let mut lines: Vec<String> = Vec::new();
     lines.extend(style.wrap(2, &heading(task)));
     lines.push(format!("{} · {}", task.phase, painted_label(task, console)));
+    if builds_by_itself(task) {
+        lines.push("auto build: builds once the plan is ready, without approval".to_string());
+    }
     if let Some(reason) = &task.blocked {
         lines.extend(
             style
@@ -112,6 +115,11 @@ pub fn text(report: &StatusReport, detail: StatusDetail, console: &Console) -> S
         lines.extend(cost_lines(&report.timeline));
     }
     lines.into_iter().map(|line| line + "\n").collect()
+}
+
+/// Whether an auto-build task still has its plan to get through.
+fn builds_by_itself(task: &TaskView) -> bool {
+    task.auto_build && matches!(task.phase.as_str(), "backlog" | "planning")
 }
 
 fn description_head(task: &TaskView, console: &Console) -> Vec<String> {
@@ -416,6 +424,7 @@ mod tests {
                 number: None,
                 title: None,
                 title_pending: false,
+                auto_build: false,
                 description: "Add due dates".to_string(),
                 phase: "building".to_string(),
                 blocked: None,
@@ -972,6 +981,27 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn it_should_say_a_planning_task_builds_by_itself() {
+        let task = TaskView::from(task_in(Phase::Planning).with_auto_build(true));
+
+        let shown = text(&report_of(task, vec![]), SHORT, &console());
+
+        assert_eq!(
+            shown.lines().nth(2),
+            Some("auto build: builds once the plan is ready, without approval")
+        );
+    }
+
+    #[test]
+    fn it_should_not_say_auto_build_once_building() {
+        let task = TaskView::from(task_in(Phase::Building).with_auto_build(true));
+
+        let shown = text(&report_of(task, vec![]), SHORT, &console());
+
+        assert!(!shown.contains("auto build:"), "{shown}");
     }
 
     #[test]

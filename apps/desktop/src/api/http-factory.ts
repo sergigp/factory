@@ -110,7 +110,8 @@ export function createHttpFactory(
         attachments: task.attachments ?? [],
       };
     },
-    add: (project, description, slug) => ask("POST", ofProject(project, "/tasks"), WireTask, { description, slug: slug ?? null }),
+    add: (project, description, slug, autoBuild) =>
+      ask("POST", ofProject(project, "/tasks"), WireTask, { description, slug: slug ?? null, auto_build: autoBuild }),
     edit: (project, slug, description) => act(project, slug, "edit", { description }),
     plan: (project, slug) => act(project, slug, "plan"),
     build: (project, slug) => act(project, slug, "build"),

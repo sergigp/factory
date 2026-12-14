@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use crate::api::command::{Command, RiskInput};
 use crate::api::reply::Reply;
+use crate::domain::config::factory_config::FactoryConfig;
+use crate::domain::config::phase_config::PhaseConfig;
 use crate::domain::pull_request::pull_request::PullRequest;
 use crate::domain::pull_request::pull_request_state::PullRequestState;
 use crate::domain::task::complexity::Complexity;
@@ -15,6 +17,7 @@ use crate::domain::task::task::Task;
 use crate::infrastructure::repositories::file_task_repository::TaskRepository;
 use crate::infrastructure::repositories::git_worktree_repository::FAKE_HEAD;
 use crate::infrastructure::repositories::github_pull_request_repository::FakePullRequestRepository;
+use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
 use crate::test_support::{
     after, config_repository, now, reported_in, slug, some_config, task_in, task_repository,
@@ -218,5 +221,140 @@ fn it_should_advance_a_task_whose_gate_passes() {
             ],
         }))
     );
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_build_a_planned_task_by_itself_if_it_builds_by_itself() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(
+        &dir,
+        &[
+            reported_in(Phase::Planning, Outcome::Done, Some("the plan is ready"))
+                .with_auto_build(true),
+        ],
+    );
+    let expected = Task {
+        phase: Phase::Building,
+        ..after(
+            task_in(Phase::Planning).with_auto_build(true),
+            "auto build",
+            Phase::Planning,
+            Phase::Building,
+            None,
+        )
+    };
+
+    api(&dir)
+        .execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_carry_the_revised_plan_into_building_if_it_builds_by_itself() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let built = after(
+        task_in(Phase::Building).with_auto_build(true),
+        "plan-gap",
+        Phase::Building,
+        Phase::Planning,
+        Some("say what overdue means"),
+    );
+    let built = after(
+        built,
+        "approved",
+        Phase::ReadyToBuild,
+        Phase::Building,
+        None,
+    );
+    let sent_back = after(
+        built,
+        "plan-gap",
+        Phase::Building,
+        Phase::Planning,
+        Some("say what overdue means"),
+    );
+    let planned = Task {
+        phase: Phase::Planning,
+        reported: reported_in(Phase::Planning, Outcome::Done, None).reported,
+        ..sent_back.clone()
+    };
+    let tasks = task_repository(&dir, &[planned]);
+    let expected = Task {
+        phase: Phase::Building,
+        ..after(
+            Task {
+                phase: Phase::Planning,
+                ..sent_back
+            },
+            "auto build",
+            Phase::Planning,
+            Phase::Building,
+            Some("plan revised after: say what overdue means"),
+        )
+    };
+
+    api(&dir)
+        .execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_keep_a_task_that_builds_by_itself_in_planning_if_its_gate_fails() {
+    let dir = TestFactoryDir::new();
+    config_repository(
+        &dir,
+        &FactoryConfig {
+            planning: PhaseConfig::default().with_check("plan validates", "openspec validate"),
+            ..some_config()
+        },
+    );
+    let tasks = task_repository(
+        &dir,
+        &[reported_in(Phase::Planning, Outcome::Done, None).with_auto_build(true)],
+    );
+
+    let factory = api_over(
+        &dir,
+        Ports {
+            checks: Arc::new(FakeCheckRunner::failing(&["plan validates"])),
+            ..ports(&dir)
+        },
+    );
+
+    factory
+        .execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+
+    let stored = tasks.list().unwrap().remove(0);
+    assert_eq!((stored.phase, stored.failed_gates), (Phase::Planning, 1));
+}
+
+#[test]
+fn it_should_wait_for_approval_if_the_task_does_not_build_by_itself() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[reported_in(Phase::Planning, Outcome::Done, None)]);
+    let expected = Task {
+        phase: Phase::ReadyToBuild,
+        ..after(
+            task_in(Phase::Planning),
+            "done",
+            Phase::Planning,
+            Phase::ReadyToBuild,
+            None,
+        )
+    };
+
+    api(&dir)
+        .execute(&here(&dir), Command::Advance { task: task() })
+        .unwrap();
+
     assert_eq!(tasks.list().unwrap(), vec![expected]);
 }

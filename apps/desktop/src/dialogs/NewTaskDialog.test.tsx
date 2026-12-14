@@ -161,7 +161,7 @@ it("should keep the task added and not plan it if its description cannot be edit
 });
 
 it("should add the task under the next free name if its name is taken", async () => {
-  await theFake().add("todo-cli", "Sort by priority", undefined);
+  await theFake().add("todo-cli", "Sort by priority", undefined, false);
   const user = await renderApp();
 
   await describeTask(user, "Sort by priority");
@@ -173,8 +173,8 @@ it("should add the task under the next free name if its name is taken", async ()
 });
 
 it("should add the task under the next name still free", async () => {
-  await theFake().add("todo-cli", "Sort by priority", undefined);
-  await theFake().add("todo-cli", "Sort by priority", "sort-priority-2");
+  await theFake().add("todo-cli", "Sort by priority", undefined, false);
+  await theFake().add("todo-cli", "Sort by priority", "sort-priority-2", false);
   const user = await renderApp();
 
   await describeTask(user, "Sort by priority");
@@ -193,7 +193,64 @@ it("should fail to add if the factory refuses it for another reason, in its word
 
   const dialog = screen.getByRole("dialog", { name: "New task" });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("project 'todo-cli' is not ready");
-  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", undefined] }]);
+  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", undefined, false] }]);
+});
+
+it("should offer auto build unchecked", async () => {
+  const user = await renderApp();
+
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  expect(autoBuild()).not.toBeChecked();
+  expect(screen.getByRole("dialog")).toHaveTextContent("Once the plan is ready, building starts without your approval.");
+});
+
+it("should add and plan a task that builds by itself", async () => {
+  const user = await renderApp();
+  await describeTask(user, "Sort by priority");
+
+  await user.click(autoBuild());
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(theFake().calls()).toEqual([
+    { verb: "add", args: ["todo-cli", "Sort by priority", undefined, true] },
+    { verb: "plan", args: ["todo-cli", "sort-priority"] },
+  ]);
+});
+
+it("should add to the backlog a task that builds by itself", async () => {
+  const user = await renderApp();
+  await describeTask(user, "Sort by priority");
+
+  await user.click(autoBuild());
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", undefined, true] }]);
+});
+
+it("should add a task that waits for approval if auto build is unchecked", async () => {
+  const user = await renderApp();
+  await describeTask(user, "Sort by priority");
+
+  await user.click(screen.getByRole("button", { name: "Add to backlog" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(theFake().calls()).toEqual([{ verb: "add", args: ["todo-cli", "Sort by priority", undefined, false] }]);
+});
+
+it("should lock auto build once planning is refused", async () => {
+  theFake().refuse("plan", new Refusal("project 'todo-cli' is paused"));
+  const user = await renderApp();
+  await describeTask(user, "Sort by priority");
+
+  await user.click(autoBuild());
+  await user.click(screen.getByRole("button", { name: "Add and start planning" }));
+  await within(screen.getByRole("dialog")).findByRole("alert");
+
+  expect(autoBuild()).toBeChecked();
+  expect(autoBuild()).toBeDisabled();
 });
 
 it("should keep the dialog busy while the task is added", async () => {
@@ -425,6 +482,10 @@ function descriptionBox(): HTMLTextAreaElement {
 async function describeTask(user: UserEvent, description: string): Promise<void> {
   await user.click(screen.getByRole("button", { name: "New task" }));
   await user.type(screen.getByLabelText("What do you want?"), description);
+}
+
+function autoBuild(): HTMLElement {
+  return screen.getByRole("checkbox", { name: "Auto build" });
 }
 
 /** Adds `archive-todos-older-than-year` with "Add and start planning" while the factory

@@ -14,6 +14,8 @@ export function historySentence(entry: HistoryEntry): string {
       return "You started planning.";
     case "approved":
       return `You approved the plan${note}.`;
+    case "auto build":
+      return `The plan went to building without approval (auto build)${note}.`;
     case "feedback":
       return `You sent the plan back${note}.`;
     case "answered":

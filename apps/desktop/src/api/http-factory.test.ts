@@ -255,14 +255,14 @@ it("should add a task", async () => {
   const server = stubServer([answer(200, wireTask("add-tags"))]);
   const factory = createHttpFactory(SERVER, server.fetch, noEvents());
 
-  const added = await factory.add("todo-cli", "Add tags", undefined);
+  const added = await factory.add("todo-cli", "Add tags", undefined, false);
 
   expect(added).toEqual(task("add-tags"));
   expect(server.requests).toEqual([
     {
       method: "POST",
       url: "http://lab:7777/api/v1/projects/todo-cli/tasks",
-      body: { description: "Add tags", slug: null },
+      body: { description: "Add tags", slug: null, auto_build: false },
     },
   ]);
 });
@@ -961,6 +961,7 @@ function wireTask(slug: string): WireJson<typeof WireTask> {
     number: null,
     title: null,
     title_pending: false,
+    auto_build: false,
     description: "Add tags",
     phase: "backlog",
     blocked: null,
@@ -1000,6 +1001,7 @@ function task(slug: string): Task {
   return {
     slug,
     title_pending: false,
+    auto_build: false,
     description: "Add tags",
     phase: "backlog",
     failed_gates: 0,

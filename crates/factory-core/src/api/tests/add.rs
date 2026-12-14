@@ -23,6 +23,7 @@ fn it_should_add_a_task() {
     let command = Command::Add {
         description: "Add due dates".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     let response = api(&dir).execute(&here(&dir), command);
@@ -35,6 +36,47 @@ fn it_should_add_a_task() {
 }
 
 #[test]
+fn it_should_add_a_task_that_builds_by_itself() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+        auto_build: true,
+    };
+    let expected = numbered(some_task(), 1).with_auto_build(true);
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(response, Ok(Reply::Task(TaskView::from(expected.clone()))));
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_add_a_task_that_waits_for_approval_by_default() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let command = Command::Add {
+        description: "Add due dates".to_string(),
+        slug: None,
+        auto_build: false,
+    };
+
+    let response = api(&dir).execute(&here(&dir), command);
+
+    assert_eq!(
+        response,
+        Ok(Reply::Task(TaskView {
+            auto_build: false,
+            ..TaskView::from(numbered(some_task(), 1))
+        }))
+    );
+    assert_eq!(tasks.list().unwrap(), vec![numbered(some_task(), 1)]);
+}
+
+#[test]
 fn it_should_ask_for_a_slug_if_none_can_be_derived() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
@@ -42,6 +84,7 @@ fn it_should_ask_for_a_slug_if_none_can_be_derived() {
     let command = Command::Add {
         description: "123 !!!".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     let response = api(&dir).execute(&here(&dir), command);
@@ -202,6 +245,7 @@ fn it_should_add_a_task_in_a_project_that_is_not_ready() {
     let command = Command::Add {
         description: "Add due dates".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     let response = api(&dir).execute(&here(&dir), command);
@@ -221,6 +265,7 @@ fn it_should_start_a_new_task_with_zero_usage() {
     let command = Command::Add {
         description: "Add due dates".to_string(),
         slug: None,
+        auto_build: false,
     };
 
     api(&dir).execute(&here(&dir), command).unwrap();
@@ -267,5 +312,6 @@ fn add_command() -> Command {
     Command::Add {
         description: "Add due dates".to_string(),
         slug: Some("new-one".to_string()),
+        auto_build: false,
     }
 }

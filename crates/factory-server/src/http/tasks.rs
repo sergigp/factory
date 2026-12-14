@@ -52,6 +52,7 @@ pub async fn add(
     let command = Command::Add {
         description: request.description,
         slug: request.slug,
+        auto_build: request.auto_build.unwrap_or(false),
     };
     change(factory, project, command).await
 }

@@ -37,15 +37,24 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
     it("should answer an added task, in backlog and numbered, its title being made", async () => {
       const { factory, project } = subject;
 
-      const added = await factory.add(project, "Add tags to todos", "add-tags");
+      const added = await factory.add(project, "Add tags to todos", "add-tags", false);
 
       expect(sameEveryRun(added)).toEqual({ ...backlogTask("add-tags", "Add tags to todos"), title_pending: true });
+    });
+
+    it("should answer an added task that builds by itself", async () => {
+      const { factory, project } = subject;
+
+      const auto = await factory.add(project, "Add tags to todos", "add-tags", true);
+      const manual = await factory.add(project, "Add due dates", "add-due-dates", false);
+
+      expect([auto.auto_build, manual.auto_build]).toEqual([true, false]);
     });
 
     it("should list an added task on the board, in backlog", async () => {
       const { factory, project } = subject;
 
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
       const board = await untilTitled(factory);
 
       expect(sameEveryRun(board)).toEqual([
@@ -56,17 +65,17 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
     it("should number each added task after the last", async () => {
       const { factory, project } = subject;
 
-      const first = await factory.add(project, "Add tags to todos", "add-tags");
-      const second = await factory.add(project, "Add due dates", "add-due-dates");
+      const first = await factory.add(project, "Add tags to todos", "add-tags", false);
+      const second = await factory.add(project, "Add due dates", "add-due-dates", false);
 
       expect([first.number, second.number]).toEqual([1, 2]);
     });
 
     it("should refuse to add a task whose slug is taken", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
 
-      const refused = await failure(factory.add(project, "Add tags again", "add-tags"));
+      const refused = await failure(factory.add(project, "Add tags again", "add-tags", false));
 
       expect(refused).toEqual(new Refusal("task 'add-tags' already exists", "already-exists"));
     });
@@ -74,7 +83,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
     it("should refuse to add a task whose slug is not kebab-case", async () => {
       const { factory, project } = subject;
 
-      const refused = await failure(factory.add(project, "Add tags to todos", "Add Tags"));
+      const refused = await failure(factory.add(project, "Add tags to todos", "Add Tags", false));
 
       expect(refused).toEqual(new Refusal("task slug must be kebab-case, start with a letter and be at most 50 characters: 'Add Tags'"));
     });
@@ -82,14 +91,14 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
     it("should refuse to add a task without a description", async () => {
       const { factory, project } = subject;
 
-      const refused = await failure(factory.add(project, "   ", "add-tags"));
+      const refused = await failure(factory.add(project, "   ", "add-tags", false));
 
       expect(refused).toEqual(new Refusal("task description must not be empty"));
     });
 
     it("should show the detail of a new task, its history begun", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
       await untilTitled(factory);
 
       const detail = await factory.task(project, "add-tags");
@@ -107,7 +116,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should begin the timeline and the activity of a new task with its creation", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
 
       const timeline = await factory.timeline(project, "add-tags");
       const activity = await factory.activity(project);
@@ -118,7 +127,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should say where earlier activity starts only for a page as full as asked", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
 
       const pages = [await factory.activity(project, { limit: 1 }), await factory.activity(project, { limit: 2 })];
 
@@ -127,7 +136,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should edit the description of a backlog task", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
 
       await factory.edit(project, "add-tags", "Add colored tags to todos");
       const board = await untilTitled(factory);
@@ -144,7 +153,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should plan a backlog task: it waits in the queue for its agent", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
       await untilTitled(factory);
 
       await factory.plan(project, "add-tags");
@@ -173,7 +182,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should refuse to build a task in backlog", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
 
       const refused = await failure(factory.build(project, "add-tags"));
 
@@ -182,7 +191,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should refuse to edit or remove a task out of backlog", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
       await factory.plan(project, "add-tags");
 
       const edit = await failure(factory.edit(project, "add-tags", "Add colored tags"));
@@ -193,8 +202,8 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should remove a backlog task", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
-      await factory.add(project, "Add due dates", "add-due-dates");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
+      await factory.add(project, "Add due dates", "add-due-dates", false);
       await untilTitled(factory);
 
       await factory.remove(project, "add-tags");
@@ -213,7 +222,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should cancel a backlog task, which stays on the board today", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
       await untilTitled(factory);
 
       await factory.cancel(project, "add-tags", false);
@@ -224,7 +233,7 @@ export function describeFactoryContract(name: string, start: () => Promise<Contr
 
     it("should attach an image to a backlog task, give its bytes back and detach it", async () => {
       const { factory, project } = subject;
-      await factory.add(project, "Add tags to todos", "add-tags");
+      await factory.add(project, "Add tags to todos", "add-tags", false);
       const image = new File([PNG], "bug.png", { type: "image/png" });
 
       const attached = await factory.attach(project, "add-tags", image);
@@ -275,6 +284,7 @@ function backlogTask(slug: string, description: string): Task {
     slug,
     number: 1,
     title_pending: false,
+    auto_build: false,
     description,
     phase: "backlog",
     failed_gates: 0,

@@ -160,6 +160,8 @@ function moveNote({ event, to }: HistoryTimelineEntry): string | undefined {
       return "merged";
     case "merge failed":
       return "merge failed";
+    case "auto build":
+      return "auto build";
     case "approved":
     case "started":
     case "feedback":

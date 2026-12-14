@@ -35,7 +35,7 @@ ln -sfn "$PWD/skills/factory" ~/.claude/skills/factory
 ```bash
 factory serve &                                # the server: runs the agents, every other command talks to it
 factory init                                   # create ~/.factory/<project>/config.toml
-factory add "Add rate limiting to the API"     # a task in the backlog
+factory add "Add rate limiting to the API"     # a task in the backlog; --auto-build: build without approving the plan
 factory plan add-rate-limiting-api             # an agent plans it, until it waits on you
 factory answer add-rate-limiting-api Q1=a      # if it asked
 factory build add-rate-limiting-api            # agents build, verify and open the pull request

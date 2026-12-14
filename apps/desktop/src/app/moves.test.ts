@@ -9,7 +9,7 @@ import { addTask, approvePlan, sendAnswer, sendFeedback, startPlanning } from ".
 it("should add a task to the backlog", async () => {
   startNewFake({ projects: [aFakeProject([], { name: "dotfiles", repository: "~/dev/personal/dotfiles" })], clock: fakeClock(TEST_NOW) });
 
-  const added = await addTask(theFake(), "dotfiles", "Add tags to bookmarks");
+  const added = await addTask(theFake(), "dotfiles", "Add tags to bookmarks", false);
 
   expect([added.slug, added.phase]).toEqual(["add-tags-bookmarks", "backlog"]);
   expect(summary(await boardTask("add-tags-bookmarks", "dotfiles"))).toEqual("backlog waits on human");
@@ -18,7 +18,7 @@ it("should add a task to the backlog", async () => {
 it("should fail to add if the factory refuses", async () => {
   startNewFake({ projects: [aFakeProject()], clock: fakeClock(TEST_NOW), failing: { add: new Refusal("project 'todo-cli' is paused") } });
 
-  const refused = await addTask(theFake(), "todo-cli", "Anything").catch((error: unknown) => error);
+  const refused = await addTask(theFake(), "todo-cli", "Anything", false).catch((error: unknown) => error);
 
   expect(refused).toEqual(new Refusal("project 'todo-cli' is paused"));
 });

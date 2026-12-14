@@ -28,6 +28,9 @@ pub struct AddRequest {
     pub description: String,
     #[serde(default)]
     pub slug: Option<String>,
+    /// Absent or null is false.
+    #[serde(default)]
+    pub auto_build: Option<bool>,
 }
 
 /// `POST …/edit`.

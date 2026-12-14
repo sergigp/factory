@@ -94,6 +94,16 @@ it("should show as it is a history event it does not know", () => {
   ).toEqual("reopened: by hand.");
 });
 
+it("should say the plan went to building by auto build", () => {
+  expect([
+    historySentence(entry("auto build", "planning", "building")),
+    historySentence(entry("auto build", "planning", "building", "plan revised after: overdue")),
+  ]).toEqual([
+    "The plan went to building without approval (auto build).",
+    "The plan went to building without approval (auto build): plan revised after: overdue.",
+  ]);
+});
+
 function entry(
   event: string,
   from: Phase,

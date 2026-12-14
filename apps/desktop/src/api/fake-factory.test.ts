@@ -68,12 +68,12 @@ it("should log the writes it is asked for, in order, refused or not", async () =
 
   await settled(factory.board());
   await failure(factory.edit("todo-cli", "pin-todos", "Pin it"));
-  await settled(factory.add("todo-cli", "Unpin a todo", undefined));
+  await settled(factory.add("todo-cli", "Unpin a todo", undefined, false));
   await settled(factory.plan("todo-cli", "pin-todos"));
 
   expect(factory.calls()).toEqual([
     { verb: "edit", args: ["todo-cli", "pin-todos", "Pin it"] },
-    { verb: "add", args: ["todo-cli", "Unpin a todo", undefined] },
+    { verb: "add", args: ["todo-cli", "Unpin a todo", undefined, false] },
     { verb: "plan", args: ["todo-cli", "pin-todos"] },
   ]);
 });
@@ -125,7 +125,7 @@ it("should date what happens by its clock", async () => {
   const clock = fakeClock(NOW);
   const factory = createFakeFactory({ projects: [aFakeProject()], clock });
 
-  const added = await settled(factory.add("todo-cli", "Pin a todo", undefined));
+  const added = await settled(factory.add("todo-cli", "Pin a todo", undefined, false));
   clock.set(new Date("2026-12-01T13:00:00.000Z"));
   await settled(factory.edit("todo-cli", "pin-todo", "Pin a todo to the top"));
 
@@ -192,7 +192,7 @@ it("should take a new task to an open pull request, stopping for the human on th
   const seen: string[] = [];
   const look = async () => seen.push(summary(await find(factory, "add-tags")));
 
-  await settled(factory.add("dotfiles", "Add tags", undefined));
+  await settled(factory.add("dotfiles", "Add tags", undefined, false));
   await settled(factory.plan("dotfiles", "add-tags"));
   await look();
   await vi.advanceTimersByTimeAsync(A_PHASE);
@@ -214,6 +214,20 @@ it("should take a new task to an open pull request, stopping for the human on th
     "verification blocked findings=1",
     "review",
   ]);
+});
+
+it("should build a planned task by itself if it builds by itself", async () => {
+  const factory = createFakeFactory(onABoardOf());
+  await settled(factory.add("todo-cli", "Add tags", undefined, true));
+  await settled(factory.plan("todo-cli", "add-tags"));
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+  await settled(factory.answer("todo-cli", "add-tags", { questions: { Q1: "b" }, findings: {}, comment: "" }));
+  await vi.advanceTimersByTimeAsync(A_PHASE);
+
+  const detail = await settled(factory.task("todo-cli", "add-tags"));
+
+  const events = detail.history.map((entry) => `${entry.event} ${entry.to}`);
+  expect([events.includes("auto build building"), events.includes("done ready-to-build"), detail.task.phase === "ready-to-build"]).toEqual([true, false, false]);
 });
 
 it("should fail to close if the pull request is not merged", async () => {
@@ -325,7 +339,7 @@ it("should not start the planning clock on a plan gap until the gap is answered"
 it("should fail to add if the name is taken", async () => {
   const factory = createFakeFactory(onABoardOf(aFakeTask({ slug: "add-due-dates" })));
 
-  const refused = await failure(factory.add("todo-cli", "Anything", "add-due-dates"));
+  const refused = await failure(factory.add("todo-cli", "Anything", "add-due-dates", false));
 
   expect(refused).toEqual(new Refusal("task 'add-due-dates' already exists", "already-exists"));
 });

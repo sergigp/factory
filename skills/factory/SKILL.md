@@ -86,7 +86,7 @@ the slug to the user before `factory add`; they edit or approve it.
 
 | Situation | Command |
 |---|---|
-| Capture a task | `factory add "<description>" [--slug s] [--image p]`, the description written as in [Writing a task](#writing-a-task) and approved by the user |
+| Capture a task | `factory add "<description>" [--slug s] [--image p] [--auto-build]`, the description written as in [Writing a task](#writing-a-task) and approved by the user. `--auto-build`: the plan goes to building without approval; only if the user asks |
 | Reword a backlog task | `factory edit <task> "<description>"` |
 | Start planning | `factory plan <task>` (confirm with the user first) |
 | Blocked on questions | Show each open question with its why, options and recommendation, then `factory answer <task> Q1=b Q2="<their words>" ["<comment>"]`. A letter picks an option; any other value is their own answer. Answer every open question in one call. |

@@ -50,6 +50,7 @@ pub(crate) const ANSWERED: &str = "answered";
 pub(crate) const EDITED: &str = "edited";
 const PULL_REQUEST_CLOSED: &str = "pull request closed";
 const ROUND_CAP_REACHED: &str = "round cap reached";
+pub(crate) const AUTO_BUILD: &str = "auto build";
 const PLAN_REVISED: &str = "plan revised after: ";
 
 /// One deliverable moving through the factory. Every move is a transition
@@ -118,6 +119,10 @@ pub struct Task {
     /// the start-up backfill fills it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<TaskUsage>,
+    /// Chosen at creation: a plan that passes its gate goes to building
+    /// without approval.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_build: bool,
 }
 
 impl Task {
@@ -154,7 +159,13 @@ impl Task {
             follow_up_of: None,
             pull_request_status: None,
             usage: Some(TaskUsage::default()),
+            auto_build: false,
         }
+    }
+
+    /// Not a move: set once by the creator, right after `create`.
+    pub fn with_auto_build(self, auto_build: bool) -> Self {
+        Self { auto_build, ..self }
     }
 
     /// The time of the latest history entry moving it into closed or
@@ -278,7 +289,8 @@ impl Task {
     }
 
     /// Acts on the reported outcome. A failed gate keeps the task in its
-    /// phase and counts a round; past the cap the task is blocked.
+    /// phase and counts a round; past the cap the task is blocked. A plan
+    /// that passes on an auto-build task goes to building at once.
     pub fn advance(self, gate: &GateReport, now: DateTime<Utc>) -> Result<Self, TaskError> {
         self.ensure_not_waiting()?;
         let report = self
@@ -290,8 +302,16 @@ impl Task {
             return Ok(self.fail_gate(gate, now));
         }
 
-        let note = report.note.clone().or_else(|| self.revised_plan_note(to));
         let reported_risks = self.reported_risks_with(report.risk.clone(), now);
+        if self.auto_build && to == Phase::ReadyToBuild {
+            // The note `build` would leave: the planner's own is not one.
+            let note = self.revised_plan_note(to).filter(|_| self.was_built());
+            return Ok(Self {
+                reported_risks,
+                ..self.moved_to(Phase::Building, AUTO_BUILD, note, now)
+            });
+        }
+        let note = report.note.clone().or_else(|| self.revised_plan_note(to));
         let moved = Self {
             reported_risks,
             ..self.moved_to(to, report.outcome.as_str(), note, now)

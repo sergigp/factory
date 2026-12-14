@@ -6,6 +6,7 @@ export function aTask(overrides: Partial<Task> = {}): Task {
     slug: "a-task",
     title_pending: false,
     description: "A task.",
+    auto_build: false,
     phase: "backlog",
     failed_gates: 0,
     waits_on: "human",

@@ -30,6 +30,9 @@ pub struct TaskView {
     #[serde(default)]
     pub title_pending: bool,
     pub description: String,
+    /// Whether its plan goes to building without approval.
+    #[serde(default)]
+    pub auto_build: bool,
     pub phase: String,
     pub blocked: Option<String>,
     pub failed_gates: u32,
@@ -202,6 +205,7 @@ impl From<Task> for TaskView {
             title: task.title.map(|title| title.to_string()),
             title_pending: false,
             description: task.description.to_string(),
+            auto_build: task.auto_build,
             phase: task.phase.to_string(),
             blocked: task.blocked,
             failed_gates: task.failed_gates,

@@ -81,7 +81,7 @@ const ROUND_CAPS: Partial<Record<Phase, number>> = { planning: 2, building: 2, v
 const CLOCKED_PHASES: Phase[] = ["planning", "building", "verification", "publishing", "revise"];
 const FILLER_WORDS = ["a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "by", "it", "is", "be", "as", "at"];
 
-export function createTask(description: string, slug: string | undefined, taken: string[], now: Date, number?: number): FakeTask {
+export function createTask(description: string, slug: string | undefined, taken: string[], now: Date, number?: number, autoBuild = false): FakeTask {
   const text = description.trim();
   if (text === "") {
     throw new Refusal("task description must not be empty");
@@ -99,6 +99,7 @@ export function createTask(description: string, slug: string | undefined, taken:
     title: undefined,
     title_pending: false,
     description: text,
+    auto_build: autoBuild,
     phase: "backlog",
     blocked: undefined,
     failed_gates: 0,
@@ -608,7 +609,8 @@ function planReady(fake: FakeTask, now: Date): FakeTask {
   const folder = `openspec/changes/${slug}`;
   const plan_files: PlanFile[] = fake.plan_files.length > 0 ? fake.plan_files : samplePlan(fake.task.description, folder);
   const planned = { ...fake, plan_files, task: { ...fake.task, plan: folder } };
-  return session(record(planned, "done", "ready-to-build", "checks passed", now), "planning", "done", now);
+  const moved = fake.task.auto_build ? record(planned, "auto build", "building", undefined, now) : record(planned, "done", "ready-to-build", "checks passed", now);
+  return session(moved, "planning", "done", now);
 }
 
 function findingsRaised(fake: FakeTask, now: Date): FakeTask {

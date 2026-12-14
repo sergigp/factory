@@ -25,6 +25,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
   const [copied] = useState(() => copyForDialog(copy));
   const [description, setDescription] = useState(copied.description);
   const [images, setImages] = useState<readonly File[]>(copied.images);
+  const [autoBuild, setAutoBuild] = useState(false);
   const [busy, setBusy] = useState(false);
   /** The task added whose images, references or planning were refused; undefined until then. */
   const [added, setAdded] = useState<{ task: Task; missed: Missed }>();
@@ -54,7 +55,7 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
     const done = await app.act(async () => {
       const referenced = referencedImages(description, images);
       const names = referenced.map((image) => image.name);
-      const task = await addTask(factory, app.project, textForNaming(description, names));
+      const task = await addTask(factory, app.project, textForNaming(description, names), autoBuild);
       const missing = (missed: Missed) => (error: unknown) => {
         setAdded({ task, missed });
         throw error;
@@ -141,6 +142,15 @@ export function NewTaskDialog({ copy, onClose }: { copy?: { description: string;
               setImages(taken);
             }}
           />
+        </div>
+        <div className="field">
+          <label className="check">
+            <input type="checkbox" checked={autoBuild} disabled={busy || locked} aria-describedby="new-auto-build-hint" onChange={(event) => setAutoBuild(event.target.checked)} />
+            <span>Auto build</span>
+          </label>
+          <span id="new-auto-build-hint" className="small muted">
+            Once the plan is ready, building starts without your approval.
+          </span>
         </div>
       </form>
     </Dialog>

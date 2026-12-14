@@ -138,6 +138,88 @@ fn it_should_add_a_task() {
 }
 
 #[test]
+fn it_should_add_a_task_that_builds_by_itself() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let server = serve(api(&dir, ports(&dir)));
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates", "auto_build": true }),
+    );
+
+    let expected = first_task().with_auto_build(true);
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(expected.clone())
+            }
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![expected]);
+}
+
+#[test]
+fn it_should_add_a_task_that_waits_for_approval_if_auto_build_is_absent() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let server = serve(api(&dir, ports(&dir)));
+
+    let response = post::<TaskView>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates" }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            200,
+            TaskView {
+                title_pending: true,
+                ..TaskView::from(first_task())
+            }
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![first_task()]);
+}
+
+#[test]
+fn it_should_fail_to_add_if_auto_build_is_not_a_boolean() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    let tasks = task_repository(&dir, &[]);
+    let server = serve(api(&dir, ports(&dir)));
+
+    let response = post::<ApiError>(
+        &server,
+        "/projects/-/tasks",
+        &here(&dir),
+        json!({ "description": "Add due dates", "auto_build": "yes" }),
+    );
+
+    assert_eq!(
+        response,
+        (
+            400,
+            ApiError::new(
+                ErrorCode::InvalidInput,
+                "invalid body: invalid type: string \"yes\", expected a boolean at line 1 column 19"
+            )
+        )
+    );
+    assert_eq!(tasks.list().unwrap(), vec![]);
+}
+
+#[test]
 fn it_should_title_an_added_task_soon_after() {
     let dir = TestFactoryDir::new();
     config_repository(&dir, &some_config());
