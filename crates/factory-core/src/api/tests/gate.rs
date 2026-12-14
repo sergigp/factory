@@ -1,4 +1,6 @@
 use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use crate::api::Api;
 use crate::api::error::ApiError;
@@ -11,6 +13,7 @@ use crate::domain::gate::green_gate::GreenGate;
 use crate::domain::review_comment::review_comment::ReviewComment;
 use crate::domain::task::phase::Phase;
 use crate::domain::task::task::Task;
+use crate::domain::task::task_slug::TaskSlug;
 use crate::domain::worktree::worktree::Worktree;
 use crate::infrastructure::repositories::file_comment_repository::{
     CommentRepository, FileCommentRepository,
@@ -27,14 +30,18 @@ use crate::infrastructure::repositories::git_worktree_repository::{
 };
 use crate::infrastructure::repositories::shell_check_runner::FakeCheckRunner;
 use crate::infrastructure::shared::factory_paths::TestFactoryDir;
+use crate::infrastructure::shared::heavy_slots::{HeavySlotGuard, HeavySlotRepository, HeavySlots};
 use crate::test_support::{
-    config_repository, finding, finding_repository, now, slug, some_config, task_in,
+    config_repository, eventually, finding, finding_repository, now, slug, some_config, task_in,
     task_repository,
 };
 use crate::views::gate_view::{GateCheckView, GateView};
 use crate::wiring::Ports;
 
 use super::support::*;
+
+/// How long a test waits for what must happen.
+const LONG: Duration = Duration::from_secs(30);
 
 #[test]
 fn it_should_check_the_gate_without_moving_the_task() {
@@ -339,6 +346,57 @@ fn green(dir: &TestFactoryDir) -> Option<GreenGate> {
     FileGreenGateRepository::new(dir.paths())
         .find(&slug())
         .unwrap()
+}
+
+#[test]
+fn it_should_wait_for_a_slot_before_running_the_commands() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+    let held = held_slot(&dir);
+
+    let gate = {
+        let (api, here) = (api.clone(), here(&dir));
+        thread::spawn(move || api.query(&here, Query::Gate { task: task() }))
+    };
+
+    assert!(eventually(LONG, || queued(&api, &dir)));
+    assert_eq!(runner.runs(), 0);
+    drop(held);
+    gate.join().unwrap().unwrap();
+    assert_eq!(runner.runs(), 3);
+    assert!(!queued(&api, &dir));
+}
+
+#[test]
+fn it_should_not_wait_for_a_slot_if_the_commands_are_skipped() {
+    let dir = TestFactoryDir::new();
+    config_repository(&dir, &some_config());
+    task_repository(&dir, &[task_in(Phase::Building)]);
+    save_green(&dir, FAKE_HEAD);
+    let runner = Arc::new(FakeCheckRunner::passing());
+    let api = api_over(&dir, at_head(&dir, 0, &runner));
+    let _held = held_slot(&dir);
+
+    let checks = gate_checks(&api, &dir);
+
+    assert_eq!(checks, building_checks(commands_skipped("building")));
+}
+
+/// The machine's only slot, held by another task.
+fn held_slot(dir: &TestFactoryDir) -> HeavySlotGuard {
+    HeavySlots::new(dir.paths(), dir.home(), 1)
+        .acquire(&TaskSlug::new("other-task").unwrap())
+        .unwrap()
+}
+
+fn queued(api: &Api, dir: &TestFactoryDir) -> bool {
+    let Ok(Reply::Task(view)) = api.query(&here(dir), Query::Status { task: task() }) else {
+        panic!("the status should reply");
+    };
+    view.queued_for_slot
 }
 
 /// A factory whose task's worktree is at `FAKE_HEAD`.

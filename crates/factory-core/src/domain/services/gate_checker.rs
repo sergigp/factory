@@ -296,12 +296,17 @@ impl GateChecker {
                 ran_on: None,
             }),
             None => Ok(CommandChecks {
-                checks: self.run(task, &commands)?,
+                checks: self.run_in_a_slot(task, &commands)?,
                 ran_on: state
                     .filter(WorktreeState::is_clean)
                     .map(|state| state.head),
             }),
         }
+    }
+
+    fn run_in_a_slot(&self, task: &Task, checks: &[Check]) -> Result<Vec<GateCheck>, TaskError> {
+        let _slot = self.slots.acquire(&task.slug)?;
+        self.run(task, checks)
     }
 
     /// Remembers the commit a passing gate ran its commands on. A gate
