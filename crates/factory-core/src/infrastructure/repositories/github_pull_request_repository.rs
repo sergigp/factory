@@ -49,7 +49,7 @@ pub trait PullRequestRepository: Send + Sync {
     /// `gh pr merge <url> --<method> --match-head-commit <head>`.
     fn merge(&self, pull_request: &PullRequest, method: MergeMethod) -> anyhow::Result<()>;
     /// Creates the label if missing (`gh label create --force`), adds it,
-    /// removes the other route label.
+    /// removes the other route label if the pull request has it.
     fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()>;
     /// Posts `body` in `to`'s thread; returns the posted comment's id.
     fn reply(
@@ -215,15 +215,21 @@ impl PullRequestRepository for GithubPullRequestRepository {
 
     fn label(&self, pull_request: &PullRequest, route: RouteKind) -> anyhow::Result<()> {
         self.gh(&["label", "create", route.label(), "--force"])?;
-        let args = [
+        let view = self.gh(&["pr", "view", &pull_request.url, "--json", "labels"])?;
+        let labelled: LabelsRow = parse(&view, "gh pr view")?;
+        let other = route.other().label();
+        let mut args = vec![
             "pr",
             "edit",
             &pull_request.url,
             "--add-label",
             route.label(),
-            "--remove-label",
-            route.other().label(),
         ];
+        // gh fails the whole edit when asked to remove a label the
+        // repository does not have, so only remove one the PR carries.
+        if labelled.labels.iter().any(|label| label.name == other) {
+            args.extend(["--remove-label", other]);
+        }
         self.gh(&args).map(|_| ())
     }
 
@@ -384,6 +390,13 @@ struct PullFileRow {
 #[derive(Deserialize)]
 struct LabelRow {
     name: String,
+}
+
+/// The labels of a pull request (`gh pr view --json labels`).
+#[derive(Deserialize)]
+struct LabelsRow {
+    #[serde(default)]
+    labels: Vec<LabelRow>,
 }
 
 /// A check run (`name`, `status`, `conclusion`) or a commit status
@@ -1408,14 +1421,37 @@ echo '{{"squashMergeAllowed":{squash},"mergeCommitAllowed":{merge},"rebaseMergeA
     fn it_should_create_the_route_label_and_swap_it() {
         let dir = TestFactoryDir::new();
         let calls = dir.home().join("calls");
-        let repository = repository(&dir, &recording(&calls, ""));
+        let labelled = r#"case "$1 $2" in
+"pr view") echo '{"labels":[{"id":"L1","name":"route:auto","color":"ededed"}]}' ;;
+esac"#;
+        let repository = repository(&dir, &recording(&calls, labelled));
 
         repository.label(&headed(), RouteKind::Human).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(calls).unwrap(),
             "label create route:human --force\n\
+             pr view https://example.test/pr/1 --json labels\n\
              pr edit https://example.test/pr/1 --add-label route:human --remove-label route:auto\n"
+        );
+    }
+
+    #[test]
+    fn it_should_only_add_the_route_label_if_the_pull_request_has_no_route_label() {
+        let dir = TestFactoryDir::new();
+        let calls = dir.home().join("calls");
+        let unlabelled = r#"case "$1 $2" in
+"pr view") echo '{"labels":[]}' ;;
+esac"#;
+        let repository = repository(&dir, &recording(&calls, unlabelled));
+
+        repository.label(&headed(), RouteKind::Human).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(calls).unwrap(),
+            "label create route:human --force\n\
+             pr view https://example.test/pr/1 --json labels\n\
+             pr edit https://example.test/pr/1 --add-label route:human\n"
         );
     }
 
